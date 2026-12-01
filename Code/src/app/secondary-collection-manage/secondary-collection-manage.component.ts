@@ -81,7 +81,8 @@ export class SecondaryCollectionManageComponent implements OnInit {
 
   filterDustbin() {
     this.dustbinFilterList = [];
-    let list = this.dustbinList.filter(item => item.zone.toString().trim() == this.selectedZone.toString().trim());
+    // A depot saved without a zone must not break the whole list.
+    let list = this.dustbinList.filter(item => (item.zone || "").toString().trim() == this.selectedZone.toString().trim());
     this.dustbinSummary.wardDustbin = list.filter(item => item.isDisabled != "yes").length;
     if (this.selectedStatus == "enabled") {
       list = list.filter(item => item.isDisabled != "yes");
@@ -179,7 +180,8 @@ export class SecondaryCollectionManageComponent implements OnInit {
             }
           }
         }
-        list = this.dustbinList.filter(item => item.zone.toString().trim() == this.selectedZone.toString().trim());
+        // A depot saved without a zone must not break the whole list.
+        list = this.dustbinList.filter(item => (item.zone || "").toString().trim() == this.selectedZone.toString().trim());
         this.dustbinSummary.totalDustbin = this.dustbinList.filter(item => item.isDisabled != "yes").length;
         this.dustbinSummary.wardDustbin = list.filter(item => item.isDisabled != "yes").length;
         if (this.selectedStatus == "enabled") {
@@ -458,6 +460,11 @@ export class SecondaryCollectionManageComponent implements OnInit {
   isValidate() {
     let isValid = true;
     let msg = "";
+    let zone = $(this.ddlZoneUpdate).val();
+    if (zone == null || zone.toString().trim() == "") {
+      isValid = false;
+      msg = "Please select zone !!!";
+    }
     if ($(this.txtFreq).val() == "") {
       isValid = false;
       msg = "Please enter pick frequency !!!";
