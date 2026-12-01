@@ -138,7 +138,7 @@ export class PaymentViaNeftReportComponent implements OnInit {
                       day = neftDateFormat.split("-")[2];
                       monthName = this.commonService.getCurrentMonthShortName(Number(month));
                       neftDateFormat = day + " " + monthName + " " + year;
-                      let imageUrl = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FPaymentCollectionHistory%2FPaymentViaNEFTImage%2F" + cardNo + "%2F" + entityCollectedDate + "%2F" + dateData[key]["image"] + "?alt=media";
+                      let imageUrl = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FPaymentCollectionHistory%2FPaymentViaNEFTImage%2F" + cardNo + "%2FEntities%2F" + entityKey + "%2F" + entityCollectedDate + "%2F" + dateData[key]["image"] + "?alt=media";
                       let bankStatementImageUrl = dateData[key]["bankStatementImage"] ? this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FPaymentCollectionHistory%2FPaymentViaNEFTBankStatement%2F" + cardNo + "%2FEntities%2F" + entityKey + "%2F" + entityCollectedDate + "%2F" + dateData[key]["bankStatementImage"] + "?alt=media" : "";
                       let transactionId = "NA";
                       if (dateData[key]["transactionId"] != null) {
