@@ -375,6 +375,9 @@ export class RealtimeMonitoringComponent implements OnInit {
         lineStatusInstance.unsubscribe();
         if (lineStatusData != null) {
           this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getWardInTimeByLine", lineStatusData);
+        }
+        lineStatusData = this.getActualLineStatus(lineStatusData);
+        if (lineStatusData != null) {
           let keyArray = Object.keys(lineStatusData);
           let wardInTime = 0;
           for (let i = 0; i < keyArray.length; i++) {
@@ -417,6 +420,62 @@ export class RealtimeMonitoringComponent implements OnInit {
       }
     }
     */
+
+  // Ward Work Percentage page (manual % update) adds LineStatus entries without start-time and turns skipped lines into
+  // LineCompleted (their skip reason stays). Internal users see only what the app recorded; external users see the data as it is.
+  getActualLineStatus(lineStatusData: any) {
+    if (lineStatusData == null || this.userType == "External User") {
+      return lineStatusData;
+    }
+    let actualData = {};
+    let keyArray = Object.keys(lineStatusData);
+    for (let i = 0; i < keyArray.length; i++) {
+      let lineNo = keyArray[i];
+      let lineDetail = lineStatusData[lineNo];
+      if (lineDetail == null || lineDetail["start-time"] == null) {
+        continue;
+      }
+      if (lineDetail["Status"] == "LineCompleted" && lineDetail["reason"] != null && lineDetail["reason"] != "-NA-") {
+        actualData[lineNo] = { ...lineDetail, Status: "Skipped" };
+      }
+      else {
+        actualData[lineNo] = lineDetail;
+      }
+    }
+    return Object.keys(actualData).length > 0 ? actualData : null;
+  }
+
+  // On a day whose % was updated manually, Summary completed/skipped lines include the manual lines,
+  // so internal users get the count the app recorded in LineStatus
+  setActualLineCount(zoneNo: any) {
+    let dbPath = "WasteCollectionInfo/" + zoneNo + "/" + this.currentYear + "/" + this.currentMonthName + "/" + this.toDayDate + "/LineStatus";
+    let lineStatusInstance = this.db.object(dbPath).valueChanges().subscribe(data => {
+      lineStatusInstance.unsubscribe();
+      let lineStatusData = this.getActualLineStatus(data);
+      let completedLines = 0;
+      let skippedLines = 0;
+      if (lineStatusData != null) {
+        let keyArray = Object.keys(lineStatusData);
+        for (let i = 0; i < keyArray.length; i++) {
+          if (lineStatusData[keyArray[i]]["Status"] == "LineCompleted") {
+            completedLines++;
+          }
+          else {
+            skippedLines++;
+          }
+        }
+      }
+      let zoneDetails = this.zoneList.find((item) => item.zoneNo == zoneNo);
+      if (zoneDetails != undefined) {
+        zoneDetails.completedLines = completedLines;
+        zoneDetails.skippedLines = skippedLines;
+      }
+      if (zoneNo == this.selectedZone) {
+        this.workerDetails.completedLines = completedLines.toString();
+        this.workerDetails.skippedLines = skippedLines.toString();
+      }
+    });
+  }
 
   getWardEndTimeStatus() {
     this.showWardEndTime = false;
@@ -963,6 +1022,9 @@ export class RealtimeMonitoringComponent implements OnInit {
           if (summaryData["skippedLines"] != null) {
             zoneDetails.skippedLines = summaryData["skippedLines"];
           }
+          if (this.userType != "External User" && summaryData["updatedWorkPercentage"] != null && zoneDetails.lineWeight.length == 0) {
+            this.setActualLineCount(zoneNo);
+          }
           if (zoneDetails.driverId == "0") {
             dbPath = "WasteCollectionInfo/" + zoneNo + "/" + this.currentYear + "/" + this.currentMonthName + "/" + this.toDayDate + "/WorkerDetails/driver";
             let driverDataInstance = this.db.object(dbPath).valueChanges().subscribe((driverData) => {
@@ -1209,6 +1271,7 @@ export class RealtimeMonitoringComponent implements OnInit {
         if (lineStatusData != null) {
           this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getWorkPercentage", lineStatusData);
         }
+        lineStatusData = this.getActualLineStatus(lineStatusData);
         let zoneDetails = this.zoneList.find((item) => item.zoneNo == zoneNo);
         if (zoneDetails != undefined) {
           if (lineStatusData == null) {
@@ -2318,7 +2381,7 @@ export class RealtimeMonitoringComponent implements OnInit {
     if (wardLocalStorage != null) {
       let wardDetails = wardLocalStorage.find((item) => item.ward == this.selectedZone);
       if (wardDetails != undefined) {
-        this.wardLineStatus = wardDetails.data;
+        this.wardLineStatus = this.getActualLineStatus(wardDetails.data);
         this.workerDetails.lastUpdateTime = wardDetails.time;
         this.getAllLinesFromJson();
         if (this.hideSpeedGraph == false) {
@@ -2342,14 +2405,14 @@ export class RealtimeMonitoringComponent implements OnInit {
       }
       this.graphHeaderData.date = this.getDate(0);
       this.graphHeaderData.workprogress = "0";
-      this.wardLineStatus = data;
+      this.wardLineStatus = this.getActualLineStatus(data);
       let time = new Date().toTimeString().split(" ")[0].split(":")[0] + ":" + new Date().toTimeString().split(" ")[0].split(":")[1];
       let wardLocalStorage = JSON.parse(localStorage.getItem("wardLineStorage"));
       if (wardLocalStorage != null) {
         let wardDetails = wardLocalStorage.find((item) => item.ward == this.selectedZone);
         if (wardDetails != undefined) {
           wardDetails.time = time;
-          wardDetails.data = this.wardLineStatus;
+          wardDetails.data = data;
           this.workerDetails.lastUpdateTime = wardDetails.time;
         } else {
           wardLocalStorage.push({ ward: this.selectedZone, time: time, data: data, });
