@@ -2085,10 +2085,11 @@ export class CommonService {
     });
   }
 
-  getVehicleRegistrationNumber(vehicleNo: any) {
+  // allowExternal: let a page show the registration number to external users too (e.g. Ajmer on Realtime Monitoring)
+  getVehicleRegistrationNumber(vehicleNo: any, allowExternal: boolean = false) {
     return new Promise((resolve, reject) => {
       let user = localStorage.getItem('userType')
-      if (user === 'Internal User') {
+      if (user === 'Internal User' || allowExternal) {
         this.fsDb = this.fs.getDatabaseByCity(localStorage.getItem("cityName"));
         let dbPath = "VehicleDetails/" + vehicleNo + "/regNumber";
 

@@ -1426,7 +1426,7 @@ export class RealtimeMonitoringComponent implements OnInit {
       this.getEmployee(driverList[driverList.length - 1], "driver");
       this.getEmployee(helperList[helperList.length - 1], "helper");
       this.workerDetails.vehicleNo = vehicleList[vehicleList.length - 1];
-      this.commonService.getVehicleRegistrationNumber(vehicleList[vehicleList.length - 1]).then((regNo: any) => {
+      this.commonService.getVehicleRegistrationNumber(vehicleList[vehicleList.length - 1], this.canExternalSeeVehicleRegNo()).then((regNo: any) => {
                           this.workerDetails.vehicleRegNo = regNo;
                       });
       this.getApplicationStatus(driverList[driverList.length - 1]);
@@ -2200,7 +2200,7 @@ export class RealtimeMonitoringComponent implements OnInit {
                 textAreaClass = "remark-active";
                 isChecked = true;
               }
-              this.commonService.getVehicleRegistrationNumber(vehicleName).then((regNo: any) => {
+              this.commonService.getVehicleRegistrationNumber(vehicleName, this.canExternalSeeVehicleRegNo()).then((regNo: any) => {
                 this.unAssignedVehicle.push({ name: vehicleName, regNo: regNo || '', total: 0, reason: reason, entryId: userId, userId: this.userId, textAreaClass: textAreaClass, isChecked: isChecked, });
                 this.unAssignedVehicle[0]["total"] = this.unAssignedVehicle.length;
               });
@@ -2210,6 +2210,11 @@ export class RealtimeMonitoringComponent implements OnInit {
       }
       this.vehicle.unsubscribe();
     });
+  }
+
+  // Ajmer external users are shown the vehicle registration number on this page, same as internal users
+  canExternalSeeVehicleRegNo() {
+    return this.cityName == "ajmer" && this.userType == "External User";
   }
 
   // open model
