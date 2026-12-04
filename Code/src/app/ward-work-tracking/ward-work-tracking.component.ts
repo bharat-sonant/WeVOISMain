@@ -7,6 +7,7 @@ import { NgbModal } from "@ng-bootstrap/ng-bootstrap";
 import { HttpClient } from "@angular/common/http";
 import { ActivatedRoute } from "@angular/router";
 import { BackEndServiceUsesHistoryService } from '../services/common/back-end-service-uses-history.service';
+import { DataUsageService, UsageSession } from '../services/common/data-usage.service';
 
 @Component({
   selector: 'app-ward-work-tracking',
@@ -16,7 +17,8 @@ import { BackEndServiceUsesHistoryService } from '../services/common/back-end-se
 export class WardWorkTrackingComponent {
   @ViewChild("gmap", null) gmap: any;
   public map: google.maps.Map;
-  constructor(public fs: FirebaseService, private besuh: BackEndServiceUsesHistoryService, private actRoute: ActivatedRoute, private commonService: CommonService, private modalService: NgbModal, public httpService: HttpClient) { }
+  constructor(public fs: FirebaseService, private besuh: BackEndServiceUsesHistoryService, private actRoute: ActivatedRoute, private commonService: CommonService, private modalService: NgbModal, public httpService: HttpClient, private dataUsage: DataUsageService) { }
+  usage: UsageSession;
   db: any;
   public selectedZone: any;
   zoneList: any[];
@@ -118,6 +120,7 @@ export class WardWorkTrackingComponent {
   };
 
   ngOnInit() {
+    this.usage = this.dataUsage.startPage("ward-work-tracking");
     this.cityName = localStorage.getItem("cityName");
     this.db = this.fs.getDatabaseByCity(this.cityName);
     this.commonService.savePageLoadHistory("Monitoring", "Ward-Work-Tracking", localStorage.getItem("userID"));
@@ -158,7 +161,9 @@ export class WardWorkTrackingComponent {
     }
     this.nearByWardsPolygon = [];
     const path = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FNearByWards%2FNearByWards.json?alt=media";
+    const rec = this.usage.recorder("getNearByWards", "storage");
     let nearByWardsInstance = this.httpService.get(path).subscribe(data => {
+      rec(data);
       nearByWardsInstance.unsubscribe();
       if (this.selectedZone == "0") {
         // $("#btnNearBy").html("Show Near By Wards");
@@ -243,7 +248,9 @@ export class WardWorkTrackingComponent {
       let element = <HTMLInputElement>document.getElementById("checkBox" + index);
       if (element.checked == true) {
         let zoneKML: any;
+        const rec = this.usage.recorder("showNearByWards_getWardBoundary", "assets");
         this.commonService.getWardBoundary(zone, zoneKML, 4).then((data: any) => {
+          rec(null); // map objects, not raw data: records timing only
           zoneKML = data;
           let aa = [];
           for (let i = 0; i < zoneKML[0]["latLng"].length; i++) {
@@ -295,7 +302,9 @@ export class WardWorkTrackingComponent {
 
 
   getWardForLineWeitage() {
+    const rec = this.usage.recorder("getWardForLineWeitage", "storage");
     this.commonService.getWardForLineWeitage().then((wardForWeightageList: any) => {
+      rec(wardForWeightageList);
       this.wardForWeightageList = wardForWeightageList;
       this.getZones().then(() => {
         this.getLocalStorage();
@@ -379,12 +388,16 @@ export class WardWorkTrackingComponent {
   getVehicleLocation(vehicle: any) {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getVehicleLocation");
     let dbPath = "CurrentLocationInfo/" + this.selectedZone + "/latLng";
+    const rec = this.usage.recorder("getVehicleLocation", "rtdb", "live");
     let vehicleLocationInstance = this.db.object(dbPath).valueChanges().subscribe((data) => {
+      rec(data);
       this.instancesList.push({ instances: vehicleLocationInstance });
       if (data != undefined) {
         this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getVehicleLocation", data);
         dbPath = "RealTimeDetails/WardDetails/" + this.selectedZone + "/activityStatus";
+        const recStatus = this.usage.recorder("getVehicleLocation_activityStatus", "rtdb");
         let vehicleStatusInstance = this.db.object(dbPath).valueChanges().subscribe((vehicleStatusData) => {
+          recStatus(vehicleStatusData);
           vehicleStatusInstance.unsubscribe();
           if (data != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getVehicleLocation", data);
@@ -501,7 +514,9 @@ export class WardWorkTrackingComponent {
       for (let i = 0; i < this.houseMarkerList.length; i++) {
         let cardNo = this.houseMarkerList[i]["cardNo"];
         let scanCardPath = "HousesCollectionInfo/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate + "/" + cardNo + "/scanBy";
+        const rec = this.usage.recorder("getScanedHouses", "rtdb", "live");
         let scanInfoInstance = this.db.object(scanCardPath).valueChanges().subscribe((scanBy) => {
+          rec(scanBy);
           this.instancesList.push({ instances: scanInfoInstance });
           if (scanBy != undefined) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getScanedHouses", scanBy);
@@ -534,8 +549,10 @@ export class WardWorkTrackingComponent {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getRecentScanedCard");
     if (this.houseMarkerList.length > 0) {
       let dbPath = "HousesCollectionInfo/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate + "/recentScanned";
+      const rec = this.usage.recorder("getRecentScanedCard", "rtdb", "live");
       let recentScanCardInstance = this.db.object(dbPath).valueChanges().subscribe(
         recentScanData => {
+          rec(recentScanData);
           this.instancesList.push({ instances: recentScanCardInstance });
           if (recentScanData != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getRecentScanedCard", recentScanData);
@@ -598,14 +615,18 @@ export class WardWorkTrackingComponent {
   showScanedHouseMessage(cardNo: any, scanTime: any) {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "showScanedHouseMessage");
     let dbPath = "CardWardMapping/" + cardNo;
+    const rec = this.usage.recorder("showScanedHouseMessage_cardWardMapping", "rtdb");
     let mapInstance = this.db.object(dbPath).valueChanges().subscribe((data) => {
+      rec(data);
       mapInstance.unsubscribe();
       if (data != null) {
         this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "showScanedHouseMessage", data);
         let lineNo = data["line"];
         let ward = data["ward"];
         dbPath = "Houses/" + ward + "/" + lineNo + "/" + cardNo;
+        const recHouse = this.usage.recorder("showScanedHouseMessage_house", "rtdb");
         let houseInstance = this.db.object(dbPath).valueChanges().subscribe((dataHouse) => {
+          recHouse(dataHouse);
           houseInstance.unsubscribe();
           if (dataHouse != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "showScanedHouseMessage", dataHouse);
@@ -685,7 +706,9 @@ export class WardWorkTrackingComponent {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getCardNotScanedImages");
     this.progressData.cardNotScanedImages = 0;
     let dbPath = "HousesCollectionInfo/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate + "/ImagesData";
+    const rec = this.usage.recorder("getCardNotScanedImages", "rtdb", "live");
     let notScanCardInstance = this.db.object(dbPath).valueChanges().subscribe((notScanedImageData) => {
+      rec(notScanedImageData);
       this.instancesList.push({ instances: notScanCardInstance });
       if (notScanedImageData != null) {
         this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getCardNotScanedImages", notScanedImageData);
@@ -720,7 +743,9 @@ export class WardWorkTrackingComponent {
   }
 
   getParshadList() {
+    const rec = this.usage.recorder("getParshadList", "assets");
     this.httpService.get("../../assets/jsons/ParshadDetail/" + this.cityName + ".json").subscribe(parshadData => {
+      rec(parshadData);
       if (parshadData != null) {
         let keyArray = Object.keys(parshadData);
         if (keyArray.length > 0) {
@@ -777,14 +802,18 @@ export class WardWorkTrackingComponent {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getRoute");
     let dbPath = "LocationHistory/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate;
     let archivePath = "LocationHistoryArchive/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate;
+    const recArchive = this.usage.recorder("getRoute_archiveCheck", "rtdb");
     let archiveInstance = this.db.object(archivePath).valueChanges().subscribe(archiveData => {
+      recArchive(archiveData);
       archiveInstance.unsubscribe();
       // date archived → read from storage, otherwise read from realtime database
-      let archivePromise = archiveData != null ? this.commonService.getStorageDailyWorkDetail(dbPath) : Promise.resolve({ status: "Fail", data: {} });
+      let archivePromise = archiveData != null ? this.usage.measure("getRoute_storage", "storage", "read", this.commonService.getStorageDailyWorkDetail(dbPath)) : Promise.resolve({ status: "Fail", data: {} });
       archivePromise.then((response) => {
       if (response["status"] == "Fail") {
+        const recRoute = this.usage.recorder("getRoute", "rtdb");
         let routeInstance = this.db.object(dbPath).valueChanges().subscribe(
           routeData => {
+            recRoute(routeData);
             routeInstance.unsubscribe();
             if (routeData != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getRoute", routeData);
@@ -900,8 +929,10 @@ export class WardWorkTrackingComponent {
   getWardCoveredLengthAndCompletedLinesFromSummary() {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getWardCoveredLengthAndCompletedLinesFromSummary");
     let dbPath = "WasteCollectionInfo/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate + "/Summary";
+    const rec = this.usage.recorder("getWardCoveredLengthAndCompletedLinesFromSummary", "rtdb", "live");
     let summaryInstance = this.db.object(dbPath).valueChanges().subscribe(
       summaryData => {
+        rec(summaryData);
         this.instancesList.push({ instances: summaryInstance });
         if (summaryData != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getWardCoveredLengthAndCompletedLinesFromSummary", summaryData);
@@ -984,7 +1015,9 @@ export class WardWorkTrackingComponent {
   getIsEnableTimeFeature() {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getIsEnableTimeFeature");
     let dbPath = "Settings/WardSettings/" + this.selectedZone + "/isLineStopFeatureEnabled";
+    const rec = this.usage.recorder("getIsEnableTimeFeature", "rtdb");
     let instance = this.db.object(dbPath).valueChanges().subscribe(isLineStopFeatureEnabled => {
+      rec(isLineStopFeatureEnabled);
       instance.unsubscribe();
       if (isLineStopFeatureEnabled != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getIsEnableTimeFeature", isLineStopFeatureEnabled);
@@ -1001,7 +1034,8 @@ export class WardWorkTrackingComponent {
       isLineStopFeatureEnabled = "yes";
     }
     let dbPath = "Settings/WardSettings/" + this.selectedZone + "/";
-    this.db.object(dbPath).update({ isLineStopFeatureEnabled: isLineStopFeatureEnabled });
+    const payload = { isLineStopFeatureEnabled: isLineStopFeatureEnabled };
+    this.usage.measure("updateTimeFeature", "rtdb", "write", this.db.object(dbPath).update(payload).then(() => payload));
     if (isLineStopFeatureEnabled == "yes") {
       this.commonService.setAlertMessage("success", "Time feature Enabled !!!");
     }
@@ -1101,7 +1135,9 @@ export class WardWorkTrackingComponent {
   getLineActualCoveredTime(lineNo: any) {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getLineActualCoveredTime");
     let dbPathLineStatus = "WasteCollectionInfo/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate + "/LineStatus/" + lineNo;
+    const rec = this.usage.recorder("getLineActualCoveredTime", "rtdb", "live");
     let lineStatusInstance = this.db.object(dbPathLineStatus).valueChanges().subscribe((lineData) => {
+      rec(lineData);
       this.instancesList.push({ instances: lineStatusInstance });
       if (lineData != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getLineActualCoveredTime", lineData);
@@ -1128,7 +1164,9 @@ export class WardWorkTrackingComponent {
         for (let i = 0; i < houses.length; i++) {
           let cardNo = houses[i]["Basicinfo"]["CardNumber"];
           let scanCardPath = "HousesCollectionInfo/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate + "/" + cardNo + "/scanBy";
+          const rec = this.usage.recorder("getScanCardCounts", "rtdb", "live");
           let scanInfoInstance = this.db.object(scanCardPath).valueChanges().subscribe((scanBy) => {
+            rec(scanBy);
             this.instancesList.push({ instances: scanInfoInstance });
             if (scanBy != undefined) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getScanCardCounts", scanBy);
@@ -1160,7 +1198,9 @@ export class WardWorkTrackingComponent {
   getTimerTime() {
     this.progressData.totalTimer = 0;
     const timerTimeJsonPath = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FSettings%2FTimingForLines%2F" + this.selectedZone + ".json?alt=media";
+    const rec = this.usage.recorder("getTimerTime", "storage");
     let timerTimeInstance = this.httpService.get(timerTimeJsonPath).subscribe(timerTimeData => {
+      rec(timerTimeData);
       timerTimeInstance.unsubscribe();
       if (timerTimeData != null) {
         let keyArray = Object.keys(timerTimeData);
@@ -1195,7 +1235,9 @@ export class WardWorkTrackingComponent {
 
   getMinimumCardToBeScanned() {
     const minimumCardToBeScannedJsonPath = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FSettings%2FMinimumCardToBeScannedForLines%2F" + this.selectedZone + ".json?alt=media";
+    const rec = this.usage.recorder("getMinimumCardToBeScanned", "storage");
     let minimumCardToBeScannedInstance = this.httpService.get(minimumCardToBeScannedJsonPath).subscribe(minimumCardToBeScannedData => {
+      rec(minimumCardToBeScannedData);
       minimumCardToBeScannedInstance.unsubscribe();
       if (minimumCardToBeScannedData != null) {
 
@@ -1222,6 +1264,7 @@ export class WardWorkTrackingComponent {
         this.zoneLineList[i]["minimumCardToBeScanned"] = minimumCardToBeScanned;
         obj[lineNo] = { minimumCardToBeScanned: minimumCardToBeScanned };
       }
+      this.usage.track("updateLineMinimumCardToBeScanned", "storage", "write", obj, this.usage.begin());
       this.commonService.saveJsonFile(obj, this.selectedZone + ".json", "/Settings/MinimumCardToBeScannedForLines/");
       this.commonService.setAlertMessage("success", "Data saved successfully !!!");
     }
@@ -1237,6 +1280,7 @@ export class WardWorkTrackingComponent {
         this.zoneLineList[i]["timerTime"] = timerTime;
         obj[lineNo] = { minimumTimeToCollectWaste: timerTime };
       }
+      this.usage.track("updateLineTimerTime", "storage", "write", obj, this.usage.begin());
       this.commonService.saveJsonFile(obj, this.selectedZone + ".json", "/Settings/TimingForLines/");
       this.commonService.setAlertMessage("success", "Data saved successfully !!!");
     }
@@ -1245,12 +1289,8 @@ export class WardWorkTrackingComponent {
   updateLineTimerInRealtimeDatabase(lineNo: any, preTimerTime: any, timerTime: any) {
     let dbPath = "Settings/LinewiseTimingDetailsInWard/" + this.selectedZone + "/" + lineNo;
     if (preTimerTime != timerTime) {
-      if (timerTime == 0) {
-        this.db.object(dbPath).update({ minimumTimeToCollectWaste: null });
-      }
-      else {
-        this.db.object(dbPath).update({ minimumTimeToCollectWaste: timerTime });
-      }
+      const payload = { minimumTimeToCollectWaste: timerTime == 0 ? null : timerTime };
+      this.usage.measure("updateLineTimerInRealtimeDatabase", "rtdb", "write", this.db.object(dbPath).update(payload).then(() => payload));
     }
   }
 
@@ -1355,8 +1395,10 @@ export class WardWorkTrackingComponent {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getWardAssignedDustbin");
     if (this.dustbinList.length > 0) {
       let dbPath = "DustbinData/DustbinAssignToWard/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate + "/" + this.selectedZone;
+      const rec = this.usage.recorder("getWardAssignedDustbin", "rtdb", "live");
       let dustbinAssignedInstance = this.db.object(dbPath).valueChanges().subscribe(
         dustbinAssignedData => {
+          rec(dustbinAssignedData);
           this.instancesList.push({ instances: dustbinAssignedInstance });
           if (dustbinAssignedData != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getWardAssignedDustbin", dustbinAssignedData);
@@ -1473,7 +1515,9 @@ export class WardWorkTrackingComponent {
   }
 
   setWardBoundary() {
+    const rec = this.usage.recorder("setWardBoundary", "assets");
     this.commonService.getWardBoundary(this.selectedZone, this.wardBoundary, this.strokeWeight).then((boundaryData: any) => {
+      rec(null); // map objects, not raw data: records timing only
       if (this.wardBoundary != undefined) {
         this.wardBoundary[0]["line"].setMap(null);
       }
@@ -1529,7 +1573,9 @@ export class WardWorkTrackingComponent {
 
   getAllLinesFromJson() {
     this.clearMapAll();
+    const rec = this.usage.recorder("getAllLinesFromJson", "storage");
     this.commonService.getWardLine(this.selectedZone, this.selectedDate).then((linesData: any) => {
+      rec(linesData);
       this.lines = [];
       this.lineSummaryList = [];
       this.wardLinesDataObj = JSON.parse(linesData);
@@ -1576,6 +1622,7 @@ export class WardWorkTrackingComponent {
         this.showHouse();
       }
       $(this.divLoader).hide();
+      this.usage.pageLoaded(); // ward lines drawn and loader hidden
     }, error => {
       $(this.divLoader).hide();
     });
@@ -1604,7 +1651,9 @@ export class WardWorkTrackingComponent {
   plotLineOnMap(lineNo: any, latlng: any, index: any) {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "plotLineOnMap");
     let dbPathLineStatus = "WasteCollectionInfo/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate + "/LineStatus/" + lineNo + "/Status";
+    const rec = this.usage.recorder("plotLineOnMap", "rtdb", "live");
     let lineStatusInstance = this.db.object(dbPathLineStatus).valueChanges().subscribe((lineStatus) => {
+      rec(lineStatus);
       this.instancesList.push({ instances: lineStatusInstance });
       let strokeColor = this.commonService.getLineColor(null);
       if (lineStatus != null) {
@@ -1697,7 +1746,9 @@ export class WardWorkTrackingComponent {
     $(this.divLoader).show();
     let wardDetail = this.wardForWeightageList.find(item => item.zoneNo == this.selectedZone);
     if (wardDetail != undefined) {
+      const rec = this.usage.recorder("getLineWeightage", "storage");
       this.commonService.getWardLineWeightage(this.selectedZone, this.selectedDate).then((lineList: any) => {
+        rec(lineList);
         this.lineWeightageList = lineList;
         this.getWardData();
       });
@@ -1777,7 +1828,9 @@ export class WardWorkTrackingComponent {
   getEmployeeData() {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getEmployeeData");
     let workDetailsPath = "WasteCollectionInfo/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate + "/WorkerDetails";
+    const rec = this.usage.recorder("getEmployeeData", "rtdb");
     let workDetails = this.db.object(workDetailsPath).valueChanges().subscribe((workerData) => {
+      rec(workerData);
       workDetails.unsubscribe();
       if (workerData != undefined) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getEmployeeData", workerData);
@@ -1808,7 +1861,9 @@ export class WardWorkTrackingComponent {
   }
 
   getEmployee(empId: any, empType: any) {
+    const rec = this.usage.recorder("getEmployee", "rtdb"); // may be served from localStorage cache
     this.commonService.getEmplyeeDetailByEmployeeId(empId).then((employee) => {
+      rec(employee);
       if (empType == "driver") {
         this.progressData.driverName = employee["name"] != null ? employee["name"].toUpperCase() : "Not Assigned";
         this.progressData.driverMobile = employee["mobile"] != null ? employee["mobile"] : "---";
@@ -1930,8 +1985,10 @@ export class WardWorkTrackingComponent {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "showSkipLineDetail");
     this.skipLineList = [];
     let dbPath = "SkipCaptureImage/" + this.selectedZone + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate;
+    const rec = this.usage.recorder("showSkipLineDetail", "rtdb");
     let skipLineInstance = this.db.object(dbPath).valueChanges().subscribe(
       skipLineData => {
+        rec(skipLineData);
         skipLineInstance.unsubscribe();
         if (skipLineData != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "showSkipLineDetail", skipLineData);
@@ -1989,6 +2046,7 @@ export class WardWorkTrackingComponent {
         this.instancesList[i]["instances"].unsubscribe();
       }
     }
+    this.usage.end();
   }
 }
 

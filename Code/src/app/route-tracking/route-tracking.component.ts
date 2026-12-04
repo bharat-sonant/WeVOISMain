@@ -11,6 +11,7 @@ import { ToastrService } from 'ngx-toastr';
 import { ActivatedRoute, Router } from "@angular/router";
 import { FirebaseService } from "../firebase.service";
 import { BackEndServiceUsesHistoryService } from '../services/common/back-end-service-uses-history.service';
+import { DataUsageService, UsageSession } from '../services/common/data-usage.service';
 
 @Component({
   selector: 'app-route-tracking',
@@ -22,7 +23,8 @@ export class RouteTrackingComponent {
   @ViewChild('gmap', null) gmap: any;
   public map: google.maps.Map;
 
-  constructor(public fs: FirebaseService, private besuh: BackEndServiceUsesHistoryService, public router: Router, private actRoute: ActivatedRoute, public httpService: HttpClient, private mapService: MapService, private commonService: CommonService, private toastr: ToastrService) { }
+  constructor(public fs: FirebaseService, private besuh: BackEndServiceUsesHistoryService, public router: Router, private actRoute: ActivatedRoute, public httpService: HttpClient, private mapService: MapService, private commonService: CommonService, private toastr: ToastrService, private dataUsage: DataUsageService) { }
+  usage: UsageSession;
   db: any;
   public selectedZone: any;
   zoneList: any[];
@@ -97,12 +99,15 @@ export class RouteTrackingComponent {
     };
 
   ngOnInit() {
+    this.usage = this.dataUsage.startPage("route-tracking");
     this.userType = localStorage.getItem("userType");
     this.instancesList = [];
     this.db = this.fs.getDatabaseByCity(localStorage.getItem("cityName"));
 
     if (this.userType == "External User") {
+      const rec = this.usage.recorder("vtsRouteVisibilitySetting", "rtdb", "live");
       this.vtsSettingInstance = this.db.object("Settings/VTSRouteVisibility/externalUser").valueChanges().subscribe((data: any) => {
+        rec(data);
         this.vtsRouteEnabledForExternal = data === true;
         this.applyVTSVisibilityForExternal();
       });
@@ -246,7 +251,9 @@ export class RouteTrackingComponent {
   }
 
   getSILocation() {
+    const rec = this.usage.recorder("getSILocation", "rtdb");
     let siLocationInstance = this.db.object("Defaults/GeoLocations/FixedLocations/SILocations/" + this.selectedZone).valueChanges().subscribe(data => {
+      rec(data);
       siLocationInstance.unsubscribe();
       if (data != null) {
         let lat = data["lat"];
@@ -295,7 +302,9 @@ export class RouteTrackingComponent {
         let selectedYear = this.selectedDate.split("-")[0];
         let selectedMonthName = this.commonService.getCurrentMonthName(Number(this.selectedDate.split("-")[1]) - 1);
         let path = "WasteCollectionInfo/" + this.selectedZone + "/" + selectedYear + "/" + selectedMonthName + "/" + this.selectedDate + "/WorkerDetails/vehicle";
+        const rec = this.usage.recorder("getVTSRoute_vehicle", "rtdb");
         let vehicleInstance = this.db.object(path).valueChanges().subscribe(vehicleData => {
+          rec(vehicleData);
           vehicleInstance.unsubscribe();
           if (vehicleData != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getVTSRoute", vehicleData);
@@ -314,12 +323,16 @@ export class RouteTrackingComponent {
               let detail = this.vtsVehicleList.find(item => item.vehicle == vehicles[i].toString().trim());
               if (detail == undefined) {
                 this.vtsVehicleList.push({vehicle:vehicles[i].toString().trim(),color: color, km: '0.00', routeList: [], chasisNumber: "", vehicleRegNo: "" });
+                const recReg = this.usage.recorder("getVehicleRegistrationNumber", "rtdb");
                 this.commonService.getVehicleRegistrationNumber(vehicles[i].toString().trim()).then((regNo: any) => {
+                  recReg(regNo);
                   let vReg = this.vtsVehicleList.find(item => item.vehicle == vehicles[i].toString().trim());
                   if (vReg != undefined) { vReg.vehicleRegNo = regNo || ""; }
                 }).catch(() => {});
                 if (localStorage.getItem("cityName") == "hisar") {
+                  const recChasis = this.usage.recorder("getVTSRoute_chasisNumber", "rtdb");
                   let chasisInstance = this.db.object("VehicleChesisNumber/" + vehicles[i].toString().trim()).valueChanges().subscribe(chasisData => {
+                    recChasis(chasisData);
                     chasisInstance.unsubscribe();
                     if (chasisData != null) {
                       let chasisNumber = chasisData.toString();
@@ -328,7 +341,9 @@ export class RouteTrackingComponent {
                             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getVTSRoute", vDetail);
                         vDetail.chasisNumber = chasisNumber;
                         path = "https://wevois-vts-default-rtdb.firebaseio.com/VehicleRoute/" + chasisNumber + "/" + this.selectedDate + ".json";
+                        const recVts = this.usage.recorder("getVTSRoute_vtsDatabase", "rtdb");
                         this.httpService.get(path).subscribe(data => {
+                          recVts(data);
 
                           if (data != null) {
                             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getVTSRoute", data);
@@ -365,7 +380,9 @@ export class RouteTrackingComponent {
                 }
                 else {
                   path = "https://wevois-vts-default-rtdb.firebaseio.com/VehicleRoute/" + vehicles[i] + "/" + this.selectedDate + ".json";
+                  const recVts = this.usage.recorder("getVTSRoute_vtsDatabase", "rtdb");
                   this.httpService.get(path).subscribe(data => {
+                    recVts(data);
 
                     if (data != null) {
                       this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getVTSRoute", data);
@@ -455,8 +472,10 @@ export class RouteTrackingComponent {
   getMinmumMaximumDistance() {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getMinmumMaximumDistance");
     let dbDistancePath = "Settings/RoueTrackings";
+    const rec = this.usage.recorder("getMinmumMaximumDistance", "rtdb");
     let distanceDetail = this.db.object(dbDistancePath).valueChanges().subscribe(
       distanceData => {
+        rec(distanceData);
         distanceDetail.unsubscribe();
         if (distanceData != null) {
           this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getMinmumMaximumDistance", distanceData);
@@ -555,7 +574,9 @@ export class RouteTrackingComponent {
   }
 
   setWardBoundary() {
+    const rec = this.usage.recorder("setWardBoundary", "assets");
     this.commonService.getWardBoundary(this.selectedZoneNo, this.zoneKML, 2).then((data: any) => {
+      rec(null); // map objects, not raw data: records timing only
       if (this.zoneKML != undefined) {
         this.zoneKML[0]["line"].setMap(null);
       }
@@ -617,8 +638,10 @@ export class RouteTrackingComponent {
     let monthName = this.commonService.getCurrentMonthName(new Date(this.selectedDate).getMonth());
     let year = this.selectedDate.split("-")[0];
     let dbPath = "WasteCollectionInfo/" + this.selectedZone + "/" + year + "/" + monthName + "/" + this.selectedDate + "/WorkerDetails/vehicle";
+    const recVehicle = this.usage.recorder("showVehicleMovement_vehicle", "rtdb");
     let vehicleTracking = this.db.object(dbPath).valueChanges().subscribe(
       routePath => {
+        recVehicle(routePath);
         if (routePath != null) {
           this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "showVehicleMovement", routePath);
           this.vehicleName = routePath;
@@ -629,14 +652,18 @@ export class RouteTrackingComponent {
             this.vehicleLocationInstance.unsubscribe();
           }
           let dbPath = "CurrentLocationInfo/" + this.selectedZone + "/latLng";
+          const recLocation = this.usage.recorder("showVehicleMovement_location", "rtdb", "live");
           this.vehicleLocationInstance = this.db.object(dbPath).valueChanges().subscribe(
             data => {
+              recLocation(data);
               this.instancesList.push({ instances: this.vehicleLocationInstance });
               if (data != undefined) {
                 this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "showVehicleMovement", data);
                 dbPath = "RealTimeDetails/WardDetails/" + this.selectedZone + "/activityStatus";
+                const recStatus = this.usage.recorder("showVehicleMovement_activityStatus", "rtdb");
                 let statusInstance = this.db.object(dbPath).valueChanges().subscribe(
                   statusData => {
+                    recStatus(statusData);
                     statusInstance.unsubscribe();
                     let statusId = statusData.toString();
                     let vehicleIcon = '';
@@ -936,8 +963,10 @@ export class RouteTrackingComponent {
   getLocationHistoryArchiveStatus(year: any, monthName: any, date: any) {
     return new Promise((resolve) => {
       let dbPath = "LocationHistoryArchive/" + this.selectedZoneNo + "/" + year + "/" + monthName + "/" + date;
+      const rec = this.usage.recorder("getLocationHistoryArchiveStatus", "rtdb");
       let archiveInstance = this.db.object(dbPath).valueChanges().subscribe(
         (archiveData: any) => {
+          rec(archiveData);
           archiveInstance.unsubscribe();
           // console.log("[Archive] Zone:", this.selectedZoneNo, "Date:", date, "Path:", dbPath, "Found:", archiveData != null);
           resolve(archiveData);
@@ -949,16 +978,21 @@ export class RouteTrackingComponent {
     return new Promise((resolve) => {
       const path = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FLocationHistory%2F" + this.selectedZoneNo + "%2F" + year + "%2F" + monthName + "%2F" + date + ".json?alt=media";
       // console.log("[Storage] Date:", date, "URL:", path);
+      const rec = this.usage.recorder("getLocationHistoryFromStorage", "storage");
       let storageInstance = this.httpService.get(path).subscribe(
         (storageData: any) => {
+          rec(storageData);
           storageInstance.unsubscribe();
           // console.log("[Storage] Date:", date, "=> DATA LOADED FROM STORAGE", path);
           resolve(this.getStorageRoutePath(storageData));
         }, error => {
+          rec(null); // failed request (file not found) still counts as a call
           //old archived files are saved as route.json, read them from there
           let dbPath = "LocationHistory/" + this.selectedZoneNo + "/" + year + "/" + monthName + "/" + date;
           // console.log("[Storage] Date:", date, "=> FILE NOT FOUND, trying old route.json path", dbPath, error.status);
+          const recOld = this.usage.recorder("getLocationHistoryFromStorage_routeJson", "storage");
           this.commonService.getStorageLocationHistory(dbPath).then((response: any) => {
+            recOld(response["status"] == "Fail" ? null : response["data"]);
             if (response["status"] == "Fail") {
               // console.log("[Storage] Date:", date, "=> route.json bhi nahi mila");
               resolve(null);
@@ -993,8 +1027,10 @@ export class RouteTrackingComponent {
   getLocationHistoryFromDatabase(year: any, monthName: any, date: any) {
     return new Promise((resolve) => {
       let dbPath = "LocationHistory/" + this.selectedZoneNo + "/" + year + "/" + monthName + "/" + date;
+      const rec = this.usage.recorder("getLocationHistoryFromDatabase", "rtdb");
       let vehicleTracking = this.db.object(dbPath).valueChanges().subscribe(
         (routePath: any) => {
+          rec(routePath);
           vehicleTracking.unsubscribe();
           // console.log("[RTDB] Date:", date, "Path:", dbPath, "=> DATA LOADED FROM REALTIME DATABASE, Found:", routePath != null);
           resolve(routePath);
@@ -1131,8 +1167,10 @@ export class RouteTrackingComponent {
         else {
           if (i == this.routePathStore.length - 1) {
             let dbPath = "RealTimeDetails/WardDetails/" + this.selectedZoneNo;
+            const rec = this.usage.recorder("showDataOnMap_dutyStatus", "rtdb");
             let vehicleDutyData = this.db.object(dbPath).valueChanges().subscribe(
               dutyData => {
+                rec(dutyData);
                 vehicleDutyData.unsubscribe();
                 if (dutyData != null) {
                   this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "showDataOnMap", dutyData);
@@ -1187,6 +1225,7 @@ export class RouteTrackingComponent {
       }
       this.animate(this.lineIndex);
     }
+    this.usage.pageLoaded(); // route drawn on map
   }
 
 
@@ -1195,7 +1234,9 @@ export class RouteTrackingComponent {
       this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getDutyInOutTime");
       let dutyInOutList = [];
       let dbPath = "WasteCollectionInfo/" + zone + "/" + year + "/" + monthName + "/" + date + "/Summary";
+      const rec = this.usage.recorder("getDutyInOutTime", "rtdb");
       let dutyInOutInstance = this.db.object(dbPath).valueChanges().subscribe(data => {
+        rec(data);
         dutyInOutInstance.unsubscribe();
         if (data != null) {
           this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getDutyInOutTime", data);
@@ -1307,7 +1348,9 @@ export class RouteTrackingComponent {
       }
       else {
         const path = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FRouteTrackingData%2F" + this.selectedZone + "%2F" + year + "%2F" + monthName + "%2F" + monthDate + ".json?alt=media";
+        const rec = this.usage.recorder("getMonthDetail_routeTrackingData", "storage");
         let routeInstance = this.httpService.get(path).subscribe(routeData => {
+          rec(routeData);
           routeInstance.unsubscribe();
           if (routeData != null) {
             let monthDetails = this.monthDetail.find(item => item.wardNo == this.selectedZone && item.monthDate == monthDate);
@@ -1320,6 +1363,7 @@ export class RouteTrackingComponent {
             }
           }
         }, error => {
+          rec(null); // failed request (file not found) still counts as a call
           routeInstance.unsubscribe();
           this.getMonthDetailData(i, year, month, monthName);
         });
@@ -1458,16 +1502,20 @@ export class RouteTrackingComponent {
     let monthDetails = this.monthDetail.find(item => item.wardNo == this.selectedZone && item.monthDate == monthDate);
     if (monthDetails != undefined) {
       let driverdbPath = "WasteCollectionInfo/" + this.selectedZoneNo + "/" + year + "/" + monthName + "/" + monthDate + "/WorkerDetails";
+      const recWorker = this.usage.recorder("getMonthDetailList_workerDetails", "rtdb");
       let driverTracking = this.db.object(driverdbPath).valueChanges().subscribe(
         workerData => {
+          recWorker(workerData);
           driverTracking.unsubscribe();
           if (workerData != null) {
             this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getMonthDetailList", workerData);
             this.setWorkerDetail(monthDetails, workerData);
           }
           let dbPath = "WasteCollectionInfo/" + this.selectedZone + "/" + year + "/" + monthName + "/" + monthDate + "/Summary";
+          const recSummary = this.usage.recorder("getMonthDetailList_summary", "rtdb");
           let workPersentageInstance = this.db.object(dbPath).valueChanges().subscribe(
             data => {
+              recSummary(data);
               workPersentageInstance.unsubscribe();
               if (data != null) {
                 this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getMonthDetailList", data);
@@ -1558,8 +1606,10 @@ export class RouteTrackingComponent {
   getWorkerDetail(year: any, monthName: any, monthDate: any) {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getWorkerDetail");
     let dbPath = "WasteCollectionInfo/" + this.selectedZoneNo + "/" + year + "/" + monthName + "/" + monthDate + "/WorkerDetails";
+    const rec = this.usage.recorder("getWorkerDetail", "rtdb");
     let workerInstance = this.db.object(dbPath).valueChanges().subscribe(
       workerData => {
+        rec(workerData);
         workerInstance.unsubscribe();
         if (workerData != null) {
           this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getWorkerDetail", workerData);
@@ -1889,6 +1939,7 @@ export class RouteTrackingComponent {
         this.instancesList[i]["instances"].unsubscribe();
       }
     }
+    this.usage.end();
   }
 }
 
