@@ -79,6 +79,7 @@ export class DustbinPlaningComponent implements OnInit {
   planAddDays = 5;
   dustbinMarker: any[] = [];
   dustbinMapList: any[] = [];
+  mapPlanBinCount = -1;
   preSelectedMarker: any;
   public bounds: any;
   selectedDustbin: any;
@@ -1174,6 +1175,12 @@ export class DustbinPlaningComponent implements OnInit {
     let date = $(this.mapDate).val();
     let bins = "";
 
+    // Do not save when the map list is empty or not all plan dustbins were loaded, otherwise plan bins get wiped
+    if (this.dustbinMapList.length == 0 || this.dustbinMapList.length != this.mapPlanBinCount) {
+      this.commonService.setAlertMessage("error", "Dustbin list not loaded completely. Please refresh the page and try again !!!");
+      return;
+    }
+
     if (this.dustbinMapList.length > 0) {
       for (let i = 0; i < this.dustbinMapList.length; i++) {
         if (bins == "") {
@@ -1202,6 +1209,7 @@ export class DustbinPlaningComponent implements OnInit {
   openMapModel(date: any, planId: any) {
     this.dustbinMarker = [];
     this.dustbinMapList = [];
+    this.mapPlanBinCount = -1;
     this.bounds = new google.maps.LatLngBounds();
     this.setMaps();
     $(this.mapPlanId).val(planId);
@@ -1225,6 +1233,7 @@ export class DustbinPlaningComponent implements OnInit {
             }
             if (bins != "") {
               let binList = bins.toString().replaceAll(" ", "").split(',');
+              this.mapPlanBinCount = binList.length;
               if (binList.length > 0) {
                 for (let i = 0; i < binList.length; i++) {
                   let dustbinDetails = this.dustbinStorageList.find(item => item.dustbin == binList[i]);

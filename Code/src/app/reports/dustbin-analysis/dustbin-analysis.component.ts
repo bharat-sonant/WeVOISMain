@@ -625,7 +625,7 @@ export class DustbinAnalysisComponent implements OnInit {
               if (dustbinPlanHistoryData != null) {
                 this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getBinsForSelectedPlan", dustbinPlanHistoryData);
               }
-              let bins = dustbinPlanHistoryData["bins"];
+              let bins = this.getPlanBins(dustbinPlanHistoryData);
               let resetPicked = dustbinPlanHistoryData["resetPicked"] ? dustbinPlanHistoryData["resetPicked"] : "";
               let detail = this.planList.find(item => item.planId == this.planId);
               if (detail != undefined) {
@@ -635,7 +635,7 @@ export class DustbinAnalysisComponent implements OnInit {
               pickingPlanHistory.unsubscribe();
             });
           } else {
-            let bins = pickingPlanWithDateData["bins"];
+            let bins = this.getPlanBins(pickingPlanWithDateData);
             let resetPicked = pickingPlanWithDateData["resetPicked"] ? pickingPlanWithDateData["resetPicked"] : "";
             let detail = this.planList.find(item => item.planId == this.planId);
             if (detail != undefined) {
@@ -646,7 +646,7 @@ export class DustbinAnalysisComponent implements OnInit {
           pickingPlanWithDatePath.unsubscribe();
         });
       } else {
-        let bins = pickingPlanData["bins"];
+        let bins = this.getPlanBins(pickingPlanData);
         let resetPicked = pickingPlanData["resetPicked"] ? pickingPlanData["resetPicked"] : "";
         let detail = this.planList.find(item => item.planId == this.planId);
         if (detail != undefined) {
@@ -657,6 +657,23 @@ export class DustbinAnalysisComponent implements OnInit {
       pickingPlanPath.unsubscribe();
 
     });
+  }
+
+  // Plan bins; if bins is empty, fall back to pickingSequence (unique ids) so dustbins still show
+  getPlanBins(planData: any) {
+    let bins = planData["bins"] ? planData["bins"].toString().trim() : "";
+    if (bins == "" && planData["pickingSequence"]) {
+      let uniqueList = [];
+      let sequenceList = planData["pickingSequence"].toString().split(",");
+      for (let i = 0; i < sequenceList.length; i++) {
+        let binId = sequenceList[i].trim();
+        if (binId != "" && uniqueList.indexOf(binId) == -1) {
+          uniqueList.push(binId);
+        }
+      }
+      bins = uniqueList.join(", ");
+    }
+    return bins;
   }
 
   getBinsDetail(bins: string, planId: string) {
