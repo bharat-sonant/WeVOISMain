@@ -627,28 +627,44 @@ export class CommonService {
         let employeeDbPath = "Employees/" + employeeId + "/GeneralDetails";
         let employee = this.fsDb.object(employeeDbPath).valueChanges().subscribe((data) => {
           employee.unsubscribe();
+          let cityName = localStorage.getItem("cityName");
 
+          if (data == null) {
+            // Employee not found in this city: resolve anyway so callers don't hang.
+            resolve({ userName: employeeId, name: "", mobile: "", profilePhotoURL: "", designation: "", city: cityName, empCode: "" });
+            return;
+          }
+
+          let designation = "";
           if (localStorage.getItem("designation") != null) {
             let designationList = JSON.parse(localStorage.getItem("designation"));
             let detail = designationList.find(item => item.designationId == data["designationId"]);
             if (detail != undefined) {
-              employeeList.push({
-                userName: data["userName"],
-                name: data["name"],
-                mobile: data["mobile"],
-                profilePhotoURL: data["profilePhotoURL"],
-                designation: detail.designation,
-                city: localStorage.getItem("cityName"),
-                empCode: data["empCode"]
-              });
-              employeeList = this.transformNumeric(employeeList, "empCode");
-              localStorage.setItem("employeeList", JSON.stringify(employeeList));
-              let list = JSON.parse(localStorage.getItem("employeeList"));
-              let employeeData = list.find((item) => item.userName == employeeId);
-              resolve(employeeData);
+              designation = detail.designation;
             }
           }
 
+          let newEmployee = {
+            userName: data["userName"],
+            name: data["name"],
+            mobile: data["mobile"],
+            profilePhotoURL: data["profilePhotoURL"],
+            designation: designation,
+            city: cityName,
+            empCode: data["empCode"]
+          };
+
+          // Only cache when the designation is known, as before.
+          if (designation != "") {
+            employeeList.push(newEmployee);
+            employeeList = this.transformNumeric(employeeList, "empCode");
+            localStorage.setItem("employeeList", JSON.stringify(employeeList));
+            let list = JSON.parse(localStorage.getItem("employeeList"));
+            let cachedData = list.find((item) => item.userName == employeeId && item.city == cityName);
+            resolve(cachedData != undefined ? cachedData : newEmployee);
+          } else {
+            resolve(newEmployee);
+          }
         });
       } else {
         resolve(employeeData);
