@@ -68,6 +68,7 @@ export class EmployeeAttendanceComponent implements OnInit {
   attendanceManagerList: any[] = [];
   modificationRequestList: any[] = [];
   modificationPopUpData: any
+  archiveMonthList: any = {};
   public notApprovedCount: any;
 
   public mapLocation: google.maps.Map;
@@ -119,6 +120,104 @@ export class EmployeeAttendanceComponent implements OnInit {
 
   getDbEmpId(empId: any) {
     return this.externalEmployeeService.toSourceEmpId(empId);
+  }
+
+  /* Months older than the current month and the 2 before it are kept in the storage archive (Jaipur Office employees stay on RTDB) */
+  isArchiveDate(empId: any, date: any) {
+    if (this.externalEmployeeService.isExternalKey(empId)) {
+      return false;
+    }
+    let today = this.toDayDate.split('-');
+    let parts = date.toString().split('-');
+    let todayMonthIndex = Number(today[0]) * 12 + Number(today[1]);
+    let dateMonthIndex = Number(parts[0]) * 12 + Number(parts[1]);
+    return dateMonthIndex < todayMonthIndex - 2;
+  }
+
+  getArchiveDetail(date: any) {
+    let year = date.toString().split('-')[0];
+    let monthName = this.commonService.getCurrentMonthName(Number(date.toString().split('-')[1]) - 1);
+    let url = this.fireStorePath + this.commonService.getFireStoreCity() + "%2FAttendanceArchive%2F" + year + "%2F" + monthName + ".json?alt=media";
+    return { key: year + "/" + monthName, year: year, monthName: monthName, url: url };
+  }
+
+  /* Archive JSON of the month: { empId: { "yyyy-MM-dd": { inDetails, outDetails } } } */
+  fetchArchiveJson(date: any): Promise<any> {
+    return new Promise((resolve, reject) => {
+      let archiveInstance = this.httpService.get(this.getArchiveDetail(date).url).subscribe(data => {
+        archiveInstance.unsubscribe();
+        resolve(data || {});
+      }, error => {
+        reject(error);
+      });
+    });
+  }
+
+  /* Each archive month is fetched once and reused; resolves null when the archive file can not be fetched (then RTDB is used) */
+  getArchiveMonth(date: any): Promise<any> {
+    let key = this.getArchiveDetail(date).key;
+    if (!this.archiveMonthList[key]) {
+      this.archiveMonthList[key] = this.fetchArchiveJson(date).catch(() => {
+        return null;
+      });
+    }
+    return this.archiveMonthList[key];
+  }
+
+  /* Attendance of an employee for a date, from the storage archive for old months (RTDB when the archive file is missing), otherwise from RTDB */
+  getAttendanceData(empId: any, date: any, functionName: string): Promise<any> {
+    if (this.isArchiveDate(empId, date)) {
+      return this.getArchiveMonth(date).then(json => {
+        if (json == null) {
+          return this.getAttendanceDataFromRtdb(empId, date, functionName);
+        }
+        return (json[empId] && json[empId][date]) ? json[empId][date] : null;
+      });
+    }
+    return this.getAttendanceDataFromRtdb(empId, date, functionName);
+  }
+
+  getAttendanceDataFromRtdb(empId: any, date: any, functionName: string): Promise<any> {
+    return new Promise((resolve) => {
+      let year = date.split('-')[0];
+      let monthName = this.commonService.getCurrentMonthName(Number(date.split('-')[1]) - 1);
+      let dbPath = "Attendance/" + this.getDbEmpId(empId) + "/" + year + "/" + monthName + "/" + date;
+      let employeeAttendanceInstance = this.getEmployeeDb(empId).object(dbPath).valueChanges().subscribe(
+        attendanceData => {
+          employeeAttendanceInstance.unsubscribe();
+          if (attendanceData != null) {
+            this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, functionName, attendanceData);
+          }
+          resolve(attendanceData);
+        });
+    });
+  }
+
+  /* Fetches the latest archive JSON of the month, applies the change to the employee's date and saves it back.
+     Resolves false when the archive file does not exist (the caller then saves to RTDB); rejects on any other error */
+  updateArchiveAttendance(empId: any, date: any, applyChange: (record: any) => void): Promise<any> {
+    let archiveDetail = this.getArchiveDetail(date);
+    return this.fetchArchiveJson(date).catch(error => {
+      if (error && error.status == 404) {
+        return null;
+      }
+      throw error;
+    }).then(json => {
+      if (json == null) {
+        return false;
+      }
+      if (!json[empId]) {
+        json[empId] = {};
+      }
+      if (!json[empId][date]) {
+        json[empId][date] = {};
+      }
+      applyChange(json[empId][date]);
+      return this.commonService.saveJsonFile(json, archiveDetail.monthName + ".json", "/AttendanceArchive/" + archiveDetail.year + "/").then(() => {
+        this.archiveMonthList[archiveDetail.key] = Promise.resolve(json);
+        return true;
+      });
+    });
   }
 
   /* Jaipur Office employees whose branch is this city */
@@ -351,12 +450,9 @@ export class EmployeeAttendanceComponent implements OnInit {
       let attendanceManager = this.allEmployeeList[i]["attendanceManager"];
       let designationId = this.allEmployeeList[i]["designationId"];
 
-      let dbPath = "Attendance/" + this.getDbEmpId(empId) + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + this.selectedDate;
-      let employeeAttendanceInstance = this.getEmployeeDb(empId).object(dbPath).valueChanges().subscribe(
+      this.getAttendanceData(empId, this.selectedDate, "getAttendance").then(
         attendanceData => {
-          employeeAttendanceInstance.unsubscribe();
           if (attendanceData != null) {
-            this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getAttendance", attendanceData);
             let detail = this.allEmployeeList.find(item => String(item.empId) == String(empId));
             if (detail != undefined) {
               let inTime = "";
@@ -561,7 +657,6 @@ export class EmployeeAttendanceComponent implements OnInit {
 
     this.showStatus = true;
     if (new Date(date) <= new Date(dateTo)) {
-      let year = date.split('-')[0];
       let isAttendanceApprover = "0";
       let attendanceManager = "";
       let detail = this.allEmployeeList.find(item => item.empId == empId);
@@ -569,13 +664,9 @@ export class EmployeeAttendanceComponent implements OnInit {
         isAttendanceApprover = detail.isAttendanceApprover;
         attendanceManager = detail.attendanceManager;
       }
-      let monthName = this.commonService.getCurrentMonthName(Number(date.split('-')[1]) - 1);
-      let dbPath = "Attendance/" + this.getDbEmpId(empId) + "/" + year + "/" + monthName + "/" + date;
-      let employeeAttendanceInstance = this.getEmployeeDb(empId).object(dbPath).valueChanges().subscribe(
+      this.getAttendanceData(empId, date, "getAttendanceEmployee").then(
         attendanceData => {
-          employeeAttendanceInstance.unsubscribe();
           if (attendanceData != null) {
-            this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getAttendanceEmployee", attendanceData);
             let detail = this.allEmployeeList.find(item => item.empId == empId);
             if (detail != undefined) {
               let inTime = "";
@@ -1027,7 +1118,7 @@ export class EmployeeAttendanceComponent implements OnInit {
   Updated by : Ritik Parmar
   Updated date : 28 Dec 2024
   */
-  updateEmployeeAttendance() {
+  async updateEmployeeAttendance() {
     let attendanceStatusValue = $('#mdStatus1').val();
     let data = this.modificationPopUpData;
     let { empId, index, modificationId, requestedInTime, requestedOutTime, date } = data;
@@ -1044,8 +1135,25 @@ export class EmployeeAttendanceComponent implements OnInit {
       let inDetailsPath = `/Attendance/${dbEmpId}/${year}/${month}/${date}/inDetails`
       let outDetailsPath = `/Attendance/${dbEmpId}/${year}/${month}/${date}/outDetails`
       let modificationPath = `/ModificationRequests/${modificationId}/`
-      db.object(inDetailsPath).update({ status: attendanceStatusValue, approveAt: approveDate, approveBy: localStorage.getItem('userID'), time: requestedInTime })
-      db.object(outDetailsPath).update({ time: requestedOutTime });
+      let savedToArchive = false;
+      if (this.isArchiveDate(empId, date)) {
+        $(this.divLoader).show();
+        try {
+          savedToArchive = await this.updateArchiveAttendance(empId, date, record => {
+            record.inDetails = Object.assign(record.inDetails || {}, { status: attendanceStatusValue, approveAt: approveDate, approveBy: localStorage.getItem('userID'), time: requestedInTime });
+            record.outDetails = Object.assign(record.outDetails || {}, { time: requestedOutTime });
+          });
+        } catch (error) {
+          $(this.divLoader).hide();
+          this.commonService.setAlertMessage('error', 'Error saving changes !!!');
+          return;
+        }
+        $(this.divLoader).hide();
+      }
+      if (!savedToArchive) {
+        db.object(inDetailsPath).update({ status: attendanceStatusValue, approveAt: approveDate, approveBy: localStorage.getItem('userID'), time: requestedInTime })
+        db.object(outDetailsPath).update({ time: requestedOutTime });
+      }
       db.object(modificationPath).update({ isApproved: 'true' });
 
       this.attendanceList[index]["approverStatus"] = attendanceStatusValue;
@@ -1130,7 +1238,7 @@ Written date : 26 Dec 2024
     this.modificationPopUpData = {}
     this.modalService.dismissAll()
   }
-  approveAttendance() {
+  async approveAttendance() {
     let date = $(this.hddDate).val().toString();
     let index = $(this.hddIndex).val().toString();
     let approveStatus = $(this.ddlStatus).val();
@@ -1143,8 +1251,24 @@ Written date : 26 Dec 2024
     let year = date.split('-')[0];
     let approveDate = this.commonService.getTodayDateTime();
     let monthName = this.commonService.getCurrentMonthName(Number(date.split('-')[1]) - 1);
-    let dbPath = "Attendance/" + this.getDbEmpId(empId) + "/" + year + "/" + monthName + "/" + date + "/inDetails";
-    this.getEmployeeDb(empId).object(dbPath).update({ status: approveStatus, approveBy: localStorage.getItem("userID"), approveAt: approveDate, reason: reason });
+    let savedToArchive = false;
+    if (this.isArchiveDate(empId, date)) {
+      $(this.divLoader).show();
+      try {
+        savedToArchive = await this.updateArchiveAttendance(empId, date, record => {
+          record.inDetails = Object.assign(record.inDetails || {}, { status: approveStatus, approveBy: localStorage.getItem("userID"), approveAt: approveDate, reason: reason });
+        });
+      } catch (error) {
+        $(this.divLoader).hide();
+        this.commonService.setAlertMessage("error", "Error saving attendance !!!");
+        return;
+      }
+      $(this.divLoader).hide();
+    }
+    if (!savedToArchive) {
+      let dbPath = "Attendance/" + this.getDbEmpId(empId) + "/" + year + "/" + monthName + "/" + date + "/inDetails";
+      this.getEmployeeDb(empId).object(dbPath).update({ status: approveStatus, approveBy: localStorage.getItem("userID"), approveAt: approveDate, reason: reason });
+    }
     this.attendanceList[index]["approverStatus"] = approveStatus;
     this.attendanceList[index]["reason"] = reason;
     if (approveStatus == "0") {
