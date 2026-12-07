@@ -196,6 +196,8 @@ export class MonthlyAttendanceComponent implements OnInit {
     $(this.divLoader).show();
     this.attendanceReportList = [];
     let leaveBalanceObject:any={};
+    // Old months are read from the storage archive, fetched once for this sync
+    const archiveJsonPromise = this.isArchiveMonth() ? this.getArchiveMonthJson() : null;
 
     const promises = this.allEmployeeList.map(async(employee) => {
       let totalAttendance = 0;
@@ -207,14 +209,12 @@ export class MonthlyAttendanceComponent implements OnInit {
       let dbPath = `Attendance/${employee.empId}/${this.selectedYear}/${this.selectedMonthName}`;
 
       return new Promise(resolve => {
-        const employeeAttendanceInstance = this.db.object(dbPath).valueChanges().subscribe(
-          attendanceData => {
-            employeeAttendanceInstance.unsubscribe();
+        this.getMonthAttendanceData(employee.empId, dbPath, archiveJsonPromise).then(
+          (attendanceData: any) => {
             let Attendance = 0;
             let dateString: any;
 
             if (attendanceData != null) {
-              this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getEmployeeAttandanceData", attendanceData);
               let keyArray = Object.keys(attendanceData);
 
               for (let j = 0; j < this.dates.length; j++) {
@@ -304,6 +304,47 @@ export class MonthlyAttendanceComponent implements OnInit {
       }
 
       $(this.divLoader).hide();
+    });
+  }
+
+  /* Months older than the current month and the 2 before it are read from the storage archive */
+  isArchiveMonth() {
+    let todayMonthIndex = Number(this.todayDate.split('-')[0]) * 12 + Number(this.todayDate.split('-')[1]);
+    let selectedMonthIndex = Number(this.selectedYear) * 12 + Number(this.selectedMonth);
+    return selectedMonthIndex < todayMonthIndex - 2;
+  }
+
+  /* Archive JSON of the selected month: { empId: { "yyyy-MM-dd": { inDetails, outDetails } } }; null when the file is missing */
+  getArchiveMonthJson(): Promise<any> {
+    return new Promise((resolve) => {
+      const path = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + '%2FAttendanceArchive%2F' + this.selectedYear + '%2F' + this.selectedMonthName + '.json?alt=media';
+      let archiveInstance = this.httpService.get(path).subscribe((data: any) => {
+        archiveInstance.unsubscribe();
+        resolve(data || null);
+      }, error => {
+        resolve(null);
+      });
+    });
+  }
+
+  /* An employee's attendance of the selected month: from the archive for old months (missing file or employee = no attendance), otherwise from RTDB */
+  getMonthAttendanceData(empId: any, dbPath: string, archiveJsonPromise: Promise<any> | null): Promise<any> {
+    if (archiveJsonPromise) {
+      return archiveJsonPromise.then(json => (json && json[empId]) ? json[empId] : null);
+    }
+    return new Promise((resolve, reject) => {
+      const employeeAttendanceInstance = this.db.object(dbPath).valueChanges().subscribe(
+        (attendanceData: any) => {
+          employeeAttendanceInstance.unsubscribe();
+          if (attendanceData != null) {
+            this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getEmployeeAttandanceData", attendanceData);
+          }
+          resolve(attendanceData);
+        },
+        (error: any) => {
+          reject(error);
+        }
+      );
     });
   }
 
