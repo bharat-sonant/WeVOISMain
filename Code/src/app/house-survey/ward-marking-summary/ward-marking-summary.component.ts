@@ -207,7 +207,39 @@ export class WardMarkingSummaryComponent implements OnInit {
     this.wardList[0]["zoneNo"] = "--All--";
   }
 
+  // Export ke liye approver ka naam (webPortalUserList se) aur approval time "dd Mon yyyy HH:mm"
+  getApprovalExportDetail(approveById: any, approveDate: any) {
+    let approveName = "";
+    let approveTime = "";
+    if (approveById != null && approveById !== "") {
+      if (this.exportPortalUserList == null) {
+        this.exportPortalUserList = JSON.parse(localStorage.getItem("webPortalUserList")) || [];
+      }
+      let userDetail = this.exportPortalUserList.find((item: any) => item.userId == approveById);
+      if (userDetail != undefined) {
+        approveName = userDetail.name || "";
+      }
+    }
+    if (approveDate != null && approveDate !== "") {
+      let datePart = approveDate.toString().split(" ")[0].split("-");
+      let timePart = approveDate.toString().split(" ")[1] || "";
+      if (datePart.length == 3) {
+        approveTime = datePart[2] + " " + this.commonService.getCurrentMonthShortName(Number(datePart[1])) + " " + datePart[0];
+        if (timePart != "") {
+          approveTime += " " + timePart.split(":").slice(0, 2).join(":");
+        }
+      }
+      else {
+        approveTime = approveDate.toString();
+      }
+    }
+    return { approveName, approveTime };
+  }
+
+  exportPortalUserList: any = null;
+
   exportMarkers() {
+    this.exportPortalUserList = null;
     this.markerExportList = [];
     this.pendingGeoRequestsForExport = 0;
     $(this.divLoaderMain).show();
@@ -347,6 +379,12 @@ export class WardMarkingSummaryComponent implements OnInit {
       htmlString += "<td>";
       htmlString += "Remark";
       htmlString += "</td>";
+      htmlString += "<td>";
+      htmlString += "Approved By";
+      htmlString += "</td>";
+      htmlString += "<td>";
+      htmlString += "Approval Time";
+      htmlString += "</td>";
       htmlString += "</tr>";
       for (let i = 0; i < this.markerExportList.length; i++) {
         htmlString += "<tr>";
@@ -462,6 +500,12 @@ export class WardMarkingSummaryComponent implements OnInit {
         htmlString += "<td>";
         htmlString += this.markerExportList[i]["markerRemark"];
         htmlString += "</td>";
+        htmlString += "<td>";
+        htmlString += this.markerExportList[i]["approveName"];
+        htmlString += "</td>";
+        htmlString += "<td t='s'>";
+        htmlString += this.markerExportList[i]["approveTime"];
+        htmlString += "</td>";
         htmlString += "</tr>";
       }
       htmlString += "</table>";
@@ -531,6 +575,7 @@ export class WardMarkingSummaryComponent implements OnInit {
                     let plotDepth = lineData[markerNo]["plotDepth"] || '';
                     let propId = lineData[markerNo]['propId'] || '';
                     const markerRemark = lineData[markerNo]['markerRemark'] || '';
+                    const { approveName, approveTime } = this.getApprovalExportDetail(lineData[markerNo]["approveById"], lineData[markerNo]["approveDate"]);
                     let markingDate = "";
                     if (lineData[markerNo]["date"] != null) {
                       markingDate = lineData[markerNo]["date"].split(" ")[0];
@@ -595,7 +640,7 @@ export class WardMarkingSummaryComponent implements OnInit {
                               dbPath = "EntityMarkingData/MarkedHouses/" + zoneNo + "/" + lineNo + "/" + markerNo;
                               this.db.object(dbPath).update({ address: address });
                             }
-                            this.markerExportList.push({ Zone: zoneNo, Line: lineNo, imageCaptureLocation, propId, Longitue: lng, Latitude: lat, Type: houseType, address: address, MarkerNo: markerNo, cardNumber: cardNumber, entityCounts: entityCounts, ownerName: ownerName, persons: persons, markerId: vertualMarkerID, mobileNo, houseNo, streetColony, buildingName, totalHouses, wardNumber, landType, plotDepth, plotLength, totalArea, totalAreaOfPlot, totalBuildupArea, underGroundArea, groundFloorArea, totalFloor, plinthArea, vacantArea, markingDate, markerRemark });
+                            this.markerExportList.push({ Zone: zoneNo, Line: lineNo, imageCaptureLocation, propId, Longitue: lng, Latitude: lat, Type: houseType, address: address, MarkerNo: markerNo, cardNumber: cardNumber, entityCounts: entityCounts, ownerName: ownerName, persons: persons, markerId: vertualMarkerID, mobileNo, houseNo, streetColony, buildingName, totalHouses, wardNumber, landType, plotDepth, plotLength, totalArea, totalAreaOfPlot, totalBuildupArea, underGroundArea, groundFloorArea, totalFloor, plinthArea, vacantArea, markingDate, markerRemark, approveName, approveTime });
                           }
                         );
                       }
@@ -603,11 +648,11 @@ export class WardMarkingSummaryComponent implements OnInit {
                         address = this.markerCityName;
                         let dbPath = "EntityMarkingData/MarkedHouses/" + zoneNo + "/" + lineNo + "/" + markerNo;
                         this.db.object(dbPath).update({ address: address });
-                        this.markerExportList.push({ Zone: zoneNo, Line: lineNo, imageCaptureLocation, propId, Longitue: lng, Latitude: lat, Type: houseType, address: address, MarkerNo: markerNo, cardNumber: cardNumber, entityCounts: entityCounts, ownerName: ownerName, persons: persons, markerId: vertualMarkerID, mobileNo, houseNo, streetColony, buildingName, totalHouses, wardNumber, landType, plotDepth, plotLength, totalArea, totalAreaOfPlot, totalBuildupArea, underGroundArea, groundFloorArea, totalFloor, plinthArea, vacantArea, markingDate, markerRemark });
+                        this.markerExportList.push({ Zone: zoneNo, Line: lineNo, imageCaptureLocation, propId, Longitue: lng, Latitude: lat, Type: houseType, address: address, MarkerNo: markerNo, cardNumber: cardNumber, entityCounts: entityCounts, ownerName: ownerName, persons: persons, markerId: vertualMarkerID, mobileNo, houseNo, streetColony, buildingName, totalHouses, wardNumber, landType, plotDepth, plotLength, totalArea, totalAreaOfPlot, totalBuildupArea, underGroundArea, groundFloorArea, totalFloor, plinthArea, vacantArea, markingDate, markerRemark, approveName, approveTime });
                       }
                     }
                     else {
-                      this.markerExportList.push({ Zone: zoneNo, Line: lineNo, imageCaptureLocation, propId, Longitue: lng, Latitude: lat, Type: houseType, address: address, MarkerNo: markerNo, cardNumber: cardNumber, entityCounts: entityCounts, ownerName: ownerName, persons: persons, markerId: vertualMarkerID, mobileNo, houseNo, streetColony, buildingName, totalHouses, wardNumber, landType, plotDepth, plotLength, totalArea, totalAreaOfPlot, totalBuildupArea, underGroundArea, groundFloorArea, totalFloor, plinthArea, vacantArea, markingDate, markerRemark });
+                      this.markerExportList.push({ Zone: zoneNo, Line: lineNo, imageCaptureLocation, propId, Longitue: lng, Latitude: lat, Type: houseType, address: address, MarkerNo: markerNo, cardNumber: cardNumber, entityCounts: entityCounts, ownerName: ownerName, persons: persons, markerId: vertualMarkerID, mobileNo, houseNo, streetColony, buildingName, totalHouses, wardNumber, landType, plotDepth, plotLength, totalArea, totalAreaOfPlot, totalBuildupArea, underGroundArea, groundFloorArea, totalFloor, plinthArea, vacantArea, markingDate, markerRemark, approveName, approveTime });
                     }
                   }
                 }

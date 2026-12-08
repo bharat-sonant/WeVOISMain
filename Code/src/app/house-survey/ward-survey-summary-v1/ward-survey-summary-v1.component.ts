@@ -1158,7 +1158,39 @@ export class WardSurveySummaryV1Component implements OnInit {
     this.wardList[0]["zoneNo"] = "--All--";
   }
 
+  // Export ke liye approver ka naam (webPortalUserList se) aur approval time "dd Mon yyyy HH:mm"
+  getApprovalExportDetail(approveById: any, approveDate: any) {
+    let approveName = "";
+    let approveTime = "";
+    if (approveById != null && approveById !== "") {
+      if (this.exportPortalUserList == null) {
+        this.exportPortalUserList = JSON.parse(localStorage.getItem("webPortalUserList")) || [];
+      }
+      let userDetail = this.exportPortalUserList.find((item: any) => item.userId == approveById);
+      if (userDetail != undefined) {
+        approveName = userDetail.name || "";
+      }
+    }
+    if (approveDate != null && approveDate !== "") {
+      let datePart = approveDate.toString().split(" ")[0].split("-");
+      let timePart = approveDate.toString().split(" ")[1] || "";
+      if (datePart.length == 3) {
+        approveTime = datePart[2] + " " + this.commonService.getCurrentMonthShortName(Number(datePart[1])) + " " + datePart[0];
+        if (timePart != "") {
+          approveTime += " " + timePart.split(":").slice(0, 2).join(":");
+        }
+      }
+      else {
+        approveTime = approveDate.toString();
+      }
+    }
+    return { approveName, approveTime };
+  }
+
+  exportPortalUserList: any = null;
+
   exportCards() {
+    this.exportPortalUserList = null;
     this.cardHousesList = [];
     $(this.divLoaderMain).show();
     let zoneNo = $(this.ddlZone).val();
@@ -1226,6 +1258,12 @@ export class WardSurveySummaryV1Component implements OnInit {
           htmlString += "Date";
           htmlString += "</td>";
         }
+        htmlString += "<td t='s'>";
+        htmlString += "Approved By";
+        htmlString += "</td>";
+        htmlString += "<td t='s'>";
+        htmlString += "Approval Time";
+        htmlString += "</td>";
         htmlString += "</tr>";
         for (let i = 0; i < this.cardHousesList.length; i++) {
           htmlString += "<tr>";
@@ -1272,6 +1310,12 @@ export class WardSurveySummaryV1Component implements OnInit {
             htmlString += this.cardHousesList[i]["date"];
             htmlString += "</td>";
           }
+          htmlString += "<td t='s'>";
+          htmlString += this.cardHousesList[i]["approveName"];
+          htmlString += "</td>";
+          htmlString += "<td t='s'>";
+          htmlString += this.cardHousesList[i]["approveTime"];
+          htmlString += "</td>";
           htmlString += "</tr>";
           totalHouses += Number(this.cardHousesList[i]["houseCount"]);
         }
@@ -1393,6 +1437,7 @@ export class WardSurveySummaryV1Component implements OnInit {
                   if (surveyorId != "") {
                     surveyorId = "SUR" + surveyorId;
                   }
+                  const { approveName, approveTime } = this.getApprovalExportDetail(cardObj[cardNo]["approvedBy"], cardObj[cardNo]["approvedDate"]);
                   totalCardsToProcess++;
                   pendingCalls++;
                   this.getOrCreateImageCaptureLocation(
@@ -1415,7 +1460,9 @@ export class WardSurveySummaryV1Component implements OnInit {
                         date: date,
                         houseCount: houseCount,
                         surveyorId: surveyorId,
-                        surveyorName: surveyorName
+                        surveyorName: surveyorName,
+                        approveName: approveName,
+                        approveTime: approveTime
                       });
                       pendingCalls--;
                       tryProcessNextZone();
