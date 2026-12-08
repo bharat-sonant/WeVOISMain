@@ -27,9 +27,12 @@ export class SpecialUsersComponent implements OnInit {
   txtPassword = "#txtPassword";
   userId = "#key";
   deleteKey = "#deleteKey";
+  // Only portal users with the "Is Admin" flag can see BackOffice user passwords
+  canViewPassword = false;
 
   ngOnInit() {
     this.cityName = localStorage.getItem("cityName");
+    this.canViewPassword = localStorage.getItem("isAdmin") == "1";
     this.commonService.chkUserPageAccess(window.location.href, this.cityName);
     this.getPortalUserList();
     this.getUserList();
@@ -103,7 +106,12 @@ export class SpecialUsersComponent implements OnInit {
         let userDetail = this.userList.find((item) => item.id == id);
         if (userDetail != undefined) {
           $(this.txtUserName).val(userDetail.username);
-          $(this.txtPassword).val(userDetail.password);
+          if (this.canViewPassword) {
+            $(this.txtPassword).val(userDetail.password);
+          }
+          else {
+            $(this.txtPassword).attr("placeholder", "Password (leave blank to keep current)");
+          }
           $(this.ddlType).val(userDetail.type);
           $(this.ddlPortalUser).val(userDetail.portalUserId || "0");
         }
@@ -114,6 +122,7 @@ export class SpecialUsersComponent implements OnInit {
   clearPopUp() {
     $(this.txtUserName).val("");
     $(this.txtPassword).val("");
+    $(this.txtPassword).attr("placeholder", "Password");
     $(this.ddlType).val("0");
     $(this.ddlPortalUser).val("0");
   }
@@ -135,7 +144,9 @@ export class SpecialUsersComponent implements OnInit {
 
   saveUsers() {
     let msg = "";
-    if ($(this.txtPassword).val() == "") {
+    // Non-admins don't see the stored password, so a blank password while editing keeps the current one
+    let keepExistingPassword = !this.canViewPassword && $(this.userId).val() != "0";
+    if ($(this.txtPassword).val() == "" && !keepExistingPassword) {
       msg = "Please enter password !!!";
     }
     if ($(this.txtUserName).val() == "") {
@@ -176,8 +187,12 @@ export class SpecialUsersComponent implements OnInit {
       return;
     }
     let portalUserId = $(this.ddlPortalUser).val() != "0" ? $(this.ddlPortalUser).val() : "";
+    let password = $(this.txtPassword).val();
+    if (password == "" && keepExistingPassword && this.userJsonObject[lastKey] != null) {
+      password = this.userJsonObject[lastKey]["password"];
+    }
     const data = {
-      password: $(this.txtPassword).val(),
+      password: password,
       type: $(this.ddlType).val(),
       username: $(this.txtUserName).val(),
       portalUserId: portalUserId
@@ -186,10 +201,10 @@ export class SpecialUsersComponent implements OnInit {
     let filePath = "/Settings/";
     let fileName = "SpecialUsers.json";
     this.commonService.saveJsonFile(this.userJsonObject, fileName, filePath);
-    this.updateUserList(lastKey, "");
+    this.updateUserList(lastKey, "", password);
   }
 
-  updateUserList(lastKey: any, type: any) {
+  updateUserList(lastKey: any, type: any, password: any = "") {
     if (type == "delete") {
       this.userList = this.userList.filter(item => item.id != lastKey);
       this.commonService.setAlertMessage("success", "User deleted successfully !!!");
@@ -197,16 +212,16 @@ export class SpecialUsersComponent implements OnInit {
     else {
       let portalUserId = $(this.ddlPortalUser).val() != "0" ? $(this.ddlPortalUser).val() : "";
       if (this.userList.length == 0) {
-        this.userList.push({ id: lastKey, password: $(this.txtPassword).val(), type: $(this.ddlType).val(), username: $(this.txtUserName).val(), portalUserId: portalUserId });
+        this.userList.push({ id: lastKey, password: password, type: $(this.ddlType).val(), username: $(this.txtUserName).val(), portalUserId: portalUserId });
       }
       else {
         let userDetail = this.userList.find((item) => item.id == lastKey);
         if (userDetail == undefined) {
-          this.userList.push({ id: lastKey, password: $(this.txtPassword).val(), type: $(this.ddlType).val(), username: $(this.txtUserName).val(), portalUserId: portalUserId });
+          this.userList.push({ id: lastKey, password: password, type: $(this.ddlType).val(), username: $(this.txtUserName).val(), portalUserId: portalUserId });
           this.userList = this.commonService.transformNumeric(this.userList, "username");
         }
         else {
-          userDetail.password = $(this.txtPassword).val();
+          userDetail.password = password;
           userDetail.username = $(this.txtUserName).val();
           userDetail.type = $(this.ddlType).val();
           userDetail.portalUserId = portalUserId;
