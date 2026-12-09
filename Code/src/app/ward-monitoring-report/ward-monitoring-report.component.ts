@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonService } from '../services/common/common.service';
 import { FirebaseService } from "../firebase.service";
 import { BackEndServiceUsesHistoryService } from '../services/common/back-end-service-uses-history.service';
+import { HttpClient } from '@angular/common/http';
 
 @Component({
   selector: 'app-ward-monitoring-report',
@@ -9,7 +10,7 @@ import { BackEndServiceUsesHistoryService } from '../services/common/back-end-se
   styleUrls: ['./ward-monitoring-report.component.scss']
 })
 export class WardMonitoringReportComponent implements OnInit {
-  constructor(public fs: FirebaseService, private besuh: BackEndServiceUsesHistoryService, private commonService: CommonService) { }
+  constructor(public fs: FirebaseService, private besuh: BackEndServiceUsesHistoryService, private commonService: CommonService, public httpService: HttpClient) { }
 
   selectedDate: any;
   selectedMonthName: any;
@@ -22,6 +23,8 @@ export class WardMonitoringReportComponent implements OnInit {
   txtDate = "#txtDate";
   public cityName: any;
   serviceName = "ward-monitoring-report";
+  circleList: any[] = [];
+  settingsPageName = "Ward Monitoring Report";
 
   ngOnInit() {
     this.cityName = localStorage.getItem("cityName");
@@ -43,11 +46,59 @@ export class WardMonitoringReportComponent implements OnInit {
 
   getCircleWards() {
     this.zoneList = [];
-    this.commonService.getCityWiseWard().then((zoneList: any) => {
-      this.zoneList = JSON.parse(zoneList);
-      this.selectedCircle = 'Circle1';
-      this.getData();
+    this.getCircleSettings().then((circleSettings: any) => {
+      this.commonService.getCityWiseWard().then((zoneList: any) => {
+        this.zoneList = JSON.parse(zoneList);
+        this.setCircleList(circleSettings);
+        this.getData();
+      });
     });
+  }
+
+  // Reads <city>/Defaults/CircleSettings.json. Resolves null when the file does not exist,
+  // so the page keeps its default circle list.
+  getCircleSettings() {
+    return new Promise((resolve) => {
+      const path = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FDefaults%2FCircleSettings.json?alt=media";
+      let settingsInstance = this.httpService.get(path).subscribe(data => {
+        settingsInstance.unsubscribe();
+        resolve(data != null ? data : null);
+      }, error => {
+        resolve(null);
+      });
+    });
+  }
+
+  // With settings: show only circles that are active and enabled for this page.
+  // Without settings: keep the default circles (Circle1, and the extra circles for sikar).
+  setCircleList(circleSettings: any) {
+    this.circleList = [];
+    if (circleSettings != null) {
+      let circles = circleSettings["Circles"] != null ? circleSettings["Circles"] : {};
+      let pageCircles = (circleSettings["Pages"] != null && circleSettings["Pages"][this.settingsPageName] != null) ? circleSettings["Pages"][this.settingsPageName] : {};
+      let keyArray = Object.keys(circles);
+      for (let i = 0; i < keyArray.length; i++) {
+        let circleKey = keyArray[i];
+        let circleDetail = circles[circleKey];
+        if (circleDetail != null && circleDetail["isActive"] == true && pageCircles[circleKey] == true) {
+          let circleName = (circleDetail["name"] != null && circleDetail["name"].toString().trim() != "") ? circleDetail["name"] : circleKey;
+          this.circleList.push({ key: circleKey, name: circleName });
+        }
+      }
+    }
+    else {
+      this.circleList.push({ key: "Circle1", name: "Circle1" });
+      if (this.cityName == "sikar") {
+        let sikarCircles = ["Circle2", "Circle3", "Circle4", "Circle5", "Circle6", "Circle10", "Circle11", "Circle12"];
+        for (let i = 0; i < sikarCircles.length; i++) {
+          this.circleList.push({ key: sikarCircles[i], name: sikarCircles[i] });
+        }
+      }
+    }
+    this.selectedCircle = this.circleList.length > 0 ? this.circleList[0]["key"] : "";
+    if (this.circleList.length == 0) {
+      this.commonService.setAlertMessage("error", "No circle is enabled for this page!!!");
+    }
   }
 
   changeCircleSelection(filterVal: any) {
