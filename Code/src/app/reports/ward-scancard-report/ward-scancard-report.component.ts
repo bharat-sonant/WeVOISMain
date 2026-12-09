@@ -37,6 +37,8 @@ export class WardScancardReportComponent implements OnInit {
   public isEcogram: any;
   public isImage:any;
   serviceName = "ward-scan-card-report";
+  circleList: any[] = [];
+  settingsPageName = "Ward Scan Card Report";
   userType: any;
   header = [["Card No.", "Name", "RFID", "Time", "Scaned By"]];
   headerEcogram = [["Card No.", "Waste Category", "Time", "Scaned By"]];
@@ -402,11 +404,61 @@ export class WardScancardReportComponent implements OnInit {
 
   getWards() {
     this.wardList = [];
-    this.commonService.getCityWiseWard().then((zoneList: any) => {
-      this.wardList = JSON.parse(zoneList);
-      this.selectedCircle = 'Circle1';
-      this.onSubmit();
+    this.getCircleSettings().then((circleSettings: any) => {
+      this.commonService.getCityWiseWard().then((zoneList: any) => {
+        this.wardList = JSON.parse(zoneList);
+        this.setCircleList(circleSettings);
+        this.onSubmit();
+      });
     });
+  }
+
+  // Reads <city>/Defaults/CircleSettings.json. Resolves null when the file does not exist,
+  // so the page keeps its default circle list.
+  getCircleSettings() {
+    return new Promise((resolve) => {
+      const path = this.commonService.fireStoragePath + this.commonService.getFireStoreCity() + "%2FDefaults%2FCircleSettings.json?alt=media";
+      let settingsInstance = this.httpService.get(path).subscribe(data => {
+        settingsInstance.unsubscribe();
+        resolve(data != null ? data : null);
+      }, error => {
+        resolve(null);
+      });
+    });
+  }
+
+  // With settings: show only circles that are active and enabled for this page.
+  // Without settings: keep the default circles (Circle1, and Circle2, Circle3 for sikar).
+  setCircleList(circleSettings: any) {
+    this.circleList = [];
+    if (circleSettings != null) {
+      let circles = circleSettings["Circles"] != null ? circleSettings["Circles"] : {};
+      let pageCircles = (circleSettings["Pages"] != null && circleSettings["Pages"][this.settingsPageName] != null) ? circleSettings["Pages"][this.settingsPageName] : {};
+      let keyArray = Object.keys(circles);
+      for (let i = 0; i < keyArray.length; i++) {
+        let circleKey = keyArray[i];
+        let circleDetail = circles[circleKey];
+        if (circleDetail != null && circleDetail["isActive"] == true && pageCircles[circleKey] == true) {
+          let circleName = (circleDetail["name"] != null && circleDetail["name"].toString().trim() != "") ? circleDetail["name"] : circleKey;
+          this.circleList.push({ key: circleKey, name: circleName });
+        }
+      }
+    }
+    else {
+      this.circleList.push({ key: "Circle1", name: "Circle1" });
+      if (this.cityName == "sikar") {
+        let sikarCircles = ["Circle2", "Circle3"];
+        for (let i = 0; i < sikarCircles.length; i++) {
+          this.circleList.push({ key: sikarCircles[i], name: sikarCircles[i] });
+        }
+      }
+    }
+    // Sort by circle key with numeric order: Circle1, Circle2 ... Circle10, then non-numbered keys like Others.
+    this.circleList.sort((a, b) => a.key.toString().localeCompare(b.key.toString(), undefined, { numeric: true, sensitivity: "base" }));
+    this.selectedCircle = this.circleList.length > 0 ? this.circleList[0]["key"] : "";
+    if (this.circleList.length == 0) {
+      this.commonService.setAlertMessage("error", "No circle is enabled for this page!!!");
+    }
   }
 
   changeCircleSelection(filterVal: any) {
