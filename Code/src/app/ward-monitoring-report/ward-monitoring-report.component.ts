@@ -95,6 +95,8 @@ export class WardMonitoringReportComponent implements OnInit {
         }
       }
     }
+    // Sort by circle key with numeric order: Circle1, Circle2 ... Circle10, then non-numbered keys like Others.
+    this.circleList.sort((a, b) => a.key.toString().localeCompare(b.key.toString(), undefined, { numeric: true, sensitivity: "base" }));
     this.selectedCircle = this.circleList.length > 0 ? this.circleList[0]["key"] : "";
     if (this.circleList.length == 0) {
       this.commonService.setAlertMessage("error", "No circle is enabled for this page!!!");
