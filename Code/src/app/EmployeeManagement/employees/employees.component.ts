@@ -17,6 +17,7 @@ export class EmployeesComponent implements OnInit {
   db: any;
   canSync = false;
   lastSyncAt: any = "";
+  branchEnabled = false;
   cityName: any;
   designationList: any[] = [];
   designationUpdateList: any[];
@@ -63,35 +64,41 @@ export class EmployeesComponent implements OnInit {
     this.departmentUpdateList = JSON.parse(localStorage.getItem("department"));
     this.canSync = this.externalEmployeeService.canSync();
     if (this.canSync) {
-      this.externalEmployeeService.getLastSyncAt().then(value => { this.lastSyncAt = value || ""; });
+      this.externalEmployeeService.getLastSyncAt(this.cityName).then(value => { this.lastSyncAt = value || ""; });
     }
+    this.branchEnabled = await this.externalEmployeeService.isEnabled(this.cityName);
     this.getEmployeesNew();
   }
 
-  /* Database and empId to use for an employee (Jaipur Office ones live in the Jaipur Office database) */
+  /* Database and empId to use for an employee (employees of other cities live in their home city's database) */
   getEmployeeDb(empId: any) {
-    return this.externalEmployeeService.isExternalKey(empId) ? this.externalEmployeeService.getSourceDb() : this.db;
+    return this.externalEmployeeService.getEmployeeDb(empId, this.db);
   }
 
   getDbEmpId(empId: any) {
     return this.externalEmployeeService.toSourceEmpId(empId);
   }
 
-  /* Jaipur Office employees whose branch is this city */
+  /* Employees of other cities whose branch is this city */
   async getExternalEmployees() {
     let mappedList = await this.externalEmployeeService.getMappedEmployees(this.cityName);
     if (mappedList.length == 0) {
       return [];
     }
-    let sourceDb = this.externalEmployeeService.getSourceDb();
-    let results: any[] = await Promise.all(mappedList.map(item => this.getEmployeeDetail(item.empId, sourceDb)));
-    return results.filter(item => item["status"] == "success").map(item => {
+    let results: any[] = await Promise.all(mappedList.map(item => this.getEmployeeDetail(item.empId, this.externalEmployeeService.getCityDb(item.homeCity))));
+    let list: any[] = [];
+    results.forEach((item, index) => {
+      if (item["status"] != "success") {
+        return;
+      }
       let data = item["data"];
+      data.homeCity = mappedList[index].homeCity;
       data.sourceEmpId = data.empId;
-      data.empId = this.externalEmployeeService.toKey(data.empId);
+      data.empId = this.externalEmployeeService.toKey(data.homeCity, data.empId);
       data.isExternal = true;
-      return data;
+      list.push(data);
     });
+    return list;
   }
 
   syncExternalEmployees() {
@@ -99,7 +106,7 @@ export class EmployeesComponent implements OnInit {
       return;
     }
     $(this.divLoader).show();
-    this.externalEmployeeService.syncMapping(this.commonService.getTodayDateTime()).then((response: any) => {
+    this.externalEmployeeService.syncMapping(this.cityName, this.commonService.getTodayDateTime()).then((response: any) => {
       if (response.status == "success") {
         this.lastSyncAt = response.lastSyncAt;
         this.commonService.setAlertMessage("success", response.message);
@@ -160,8 +167,8 @@ export class EmployeesComponent implements OnInit {
       let employeeDetailInstance = db.object(dbPath).valueChanges().subscribe(
         employeeDetail => {
           employeeDetailInstance.unsubscribe();
-          // Jaipur Office: an employee working in another city is shown in that city only
-          if (employeeDetail && db === this.db && this.externalEmployeeService.isSourceCity(this.cityName) && this.externalEmployeeService.isWorkingElsewhere(employeeDetail["branch"])) {
+          // Working Branch enabled: an employee working in another city is shown in that city only
+          if (employeeDetail && db === this.db && this.branchEnabled && this.externalEmployeeService.isWorkingElsewhere(employeeDetail["branch"], this.cityName)) {
             resolve({ status: "fail", data: employeeData });
             return;
           }
@@ -217,7 +224,7 @@ export class EmployeesComponent implements OnInit {
     let path = "/";
     const obj = {};
     for (let i = 0; i < this.allEmployeeList.length; i++) {
-      // The file is this city's own employees, Jaipur Office ones are not saved in it
+      // The file is this city's own employees, other cities' ones are not saved in it
       if (this.allEmployeeList[i]["isExternal"]) {
         continue;
       }

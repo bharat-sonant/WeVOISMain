@@ -23,6 +23,7 @@ export class EmployeeAttendanceComponent implements OnInit {
   db: any;
   canSync = false;
   lastSyncAt: any = "";
+  branchEnabled = false;
   externalModificationRequestList: any[] = [];
   cityName: any;
   divLoader = "#divLoader";
@@ -107,22 +108,25 @@ export class EmployeeAttendanceComponent implements OnInit {
     this.fireStorePath = this.commonService.fireStoragePath;
     this.canSync = this.externalEmployeeService.canSync();
     if (this.canSync) {
-      this.externalEmployeeService.getLastSyncAt().then(value => { this.lastSyncAt = value || ""; });
+      this.externalEmployeeService.getLastSyncAt(this.cityName).then(value => { this.lastSyncAt = value || ""; });
     }
-    this.getEmployees();
+    this.externalEmployeeService.isEnabled(this.cityName).then(enabled => {
+      this.branchEnabled = enabled;
+      this.getEmployees();
+    });
     this.updateModificationRequestList();
   }
 
-  /* Database and empId to use for an employee (Jaipur Office ones live in the Jaipur Office database) */
+  /* Database and empId to use for an employee (employees of other cities live in their home city's database) */
   getEmployeeDb(empId: any) {
-    return this.externalEmployeeService.isExternalKey(empId) ? this.externalEmployeeService.getSourceDb() : this.db;
+    return this.externalEmployeeService.getEmployeeDb(empId, this.db);
   }
 
   getDbEmpId(empId: any) {
     return this.externalEmployeeService.toSourceEmpId(empId);
   }
 
-  /* Months older than the current month and the 2 before it are kept in the storage archive (Jaipur Office employees stay on RTDB) */
+  /* Months older than the current month and the 2 before it are kept in the storage archive (employees of other cities are read from RTDB) */
   isArchiveDate(empId: any, date: any) {
     if (this.externalEmployeeService.isExternalKey(empId)) {
       return false;
@@ -220,32 +224,37 @@ export class EmployeeAttendanceComponent implements OnInit {
     });
   }
 
-  /* Jaipur Office employees whose branch is this city */
+  /* Employees of other cities whose branch is this city */
   async getExternalEmployees() {
     let mappedList = await this.externalEmployeeService.getMappedEmployees(this.cityName);
     if (mappedList.length == 0) {
       return [];
     }
-    let sourceDb = this.externalEmployeeService.getSourceDb();
-    let results: any[] = await Promise.all(mappedList.map(item => this.getEmployeeDetail(item.empId, sourceDb)));
-    return results.filter(item => item["status"] == "success").map(item => {
+    let results: any[] = await Promise.all(mappedList.map(item => this.getEmployeeDetail(item.empId, this.externalEmployeeService.getCityDb(item.homeCity))));
+    let list: any[] = [];
+    results.forEach((item, index) => {
+      if (item["status"] != "success") {
+        return;
+      }
       let data = item["data"];
+      data.homeCity = mappedList[index].homeCity;
       data.sourceEmpId = data.empId;
-      data.empId = this.externalEmployeeService.toKey(data.empId);
+      data.empId = this.externalEmployeeService.toKey(data.homeCity, data.empId);
       data.isExternal = true;
-      return data;
+      list.push(data);
     });
+    return list;
   }
 
-  /* Pending modification requests of the Jaipur Office employees shown here (they are in the Jaipur Office database) */
+  /* Pending modification requests of the other cities' employees shown here (they are in their home city's database) */
   getExternalModificationRequests() {
     let externalList = this.allEmployeeList.filter(item => item.isExternal);
     if (externalList.length == 0) {
       return;
     }
-    let empIds = externalList.map(item => String(item.sourceEmpId));
-    this.externalEmployeeService.getModificationRequests(empIds, this.toDayDate).then(list => {
-      this.externalModificationRequestList = list.map(item => ({ ...item, empId: this.externalEmployeeService.toKey(item.empId), isExternal: true }));
+    let employees = externalList.map(item => ({ homeCity: item.homeCity, empId: String(item.sourceEmpId) }));
+    this.externalEmployeeService.getModificationRequests(employees, this.toDayDate).then(list => {
+      this.externalModificationRequestList = list.map(item => ({ ...item, empId: this.externalEmployeeService.toKey(item.homeCity, item.empId), isExternal: true }));
       this.modificationRequestList = this.modificationRequestList.filter(item => !item.isExternal).concat(this.externalModificationRequestList);
       if (this.attendanceList && this.attendanceList.length > 0 && this.filterType == "byDate") {
         this.filterData();
@@ -253,7 +262,7 @@ export class EmployeeAttendanceComponent implements OnInit {
     });
   }
 
-  /* This city's own requests, keeping the Jaipur Office ones already loaded */
+  /* This city's own requests, keeping the other cities' ones already loaded */
   setOwnModificationRequests(list: any[]) {
     this.modificationRequestList = list.concat(this.externalModificationRequestList);
   }
@@ -263,7 +272,7 @@ export class EmployeeAttendanceComponent implements OnInit {
       return;
     }
     $(this.divLoader).show();
-    this.externalEmployeeService.syncMapping(this.commonService.getTodayDateTime()).then((response: any) => {
+    this.externalEmployeeService.syncMapping(this.cityName, this.commonService.getTodayDateTime()).then((response: any) => {
       if (response.status == "success") {
         this.lastSyncAt = response.lastSyncAt;
         this.commonService.setAlertMessage("success", response.message);
@@ -319,8 +328,8 @@ export class EmployeeAttendanceComponent implements OnInit {
         employeeDetail => {
 
           employeeDetailInstance.unsubscribe();
-          // Jaipur Office: an employee working in another city is shown in that city only
-          if (employeeDetail && db === this.db && this.externalEmployeeService.isSourceCity(this.cityName) && this.externalEmployeeService.isWorkingElsewhere(employeeDetail.branch)) {
+          // Working Branch enabled: an employee working in another city is shown in that city only
+          if (employeeDetail && db === this.db && this.branchEnabled && this.externalEmployeeService.isWorkingElsewhere(employeeDetail.branch, this.cityName)) {
             resolve({ status: "fail", data: employeeData });
             return;
           }
@@ -1212,7 +1221,7 @@ export class EmployeeAttendanceComponent implements OnInit {
       let updatedModificationRequestList = this.modificationRequestList.filter(emp => emp.isApproved.toString() === 'false')
       this.modificationRequestList = updatedModificationRequestList
       this.externalModificationRequestList = updatedModificationRequestList.filter(emp => emp.isExternal);
-      // This city's file keeps only its own requests (Jaipur Office ones are in the Jaipur Office database)
+      // This city's file keeps only its own requests (other cities' ones are in their home city's database)
       if (!this.externalEmployeeService.isExternalKey(empId)) {
         this.commonService.saveJsonFile(updatedModificationRequestList.filter(emp => !emp.isExternal), 'modifcationRequest.json', '/AttendanceModificationRequestJSON/');
         this.commonService.saveJsonFile({ lastUpdatedAt: this.commonService.getTodayDateTime() }, 'lastUpdateDate.json', '/AttendanceModificationRequestJSON/');
