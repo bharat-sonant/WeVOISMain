@@ -30,11 +30,19 @@ export class WardMonitoringReportComponent implements OnInit {
     this.cityName = localStorage.getItem("cityName");
     this.db = this.fs.getDatabaseByCity(this.cityName);
     this.commonService.savePageLoadHistory("General-Reports", "Ward-Monitoring-Report", localStorage.getItem("userID"));
+    this.showLoder();
     this.selectedCircle = "Circle1";
     this.selectedDate = this.commonService.setTodayDate();
     this.getWardForLineWeitage();
     this.getSelectedYearMonth();
 
+  }
+
+  showLoder() {
+    $("#divLoader").show();
+    setTimeout(() => {
+      $("#divLoader").hide();
+    }, 6000);
   }
 
   getWardForLineWeitage() {
@@ -104,11 +112,13 @@ export class WardMonitoringReportComponent implements OnInit {
   }
 
   changeCircleSelection(filterVal: any) {
+    this.showLoder();
     this.selectedCircle = filterVal;
     this.getData();
   }
 
   setDate(filterVal: any, type: string) {
+    this.showLoder();
     this.commonService.setDate(this.selectedDate, filterVal, type).then((newDate: any) => {
       $(this.txtDate).val(newDate);
       if (newDate != this.selectedDate) {
