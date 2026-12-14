@@ -263,6 +263,9 @@ export class RealtimeMonitoringComponent implements OnInit {
     if (this.cityName == "sambhar-lake") {
       this.hiddenWardList = [{ zone: "1-2-11-12-13-19" }, { zone: "3-4-5-6-7-8" }, { zone: "9-10-15" }, { zone: "14-16-17-18" }, { zone: "20-21-22-23-24-25" }];
     }
+    if (this.cityName == "sikar") {
+      this.hiddenWardList = [{ zone: "1" }, { zone: "2" }, { zone: "30-31" }, { zone: "42" }, { zone: "43" }, { zone: "46" }, { zone: "51" }, { zone: "52" }, { zone: "N-2" }, { zone: "N-25" }, { zone: "New-1" }, { zone: "New-53" }];
+    }
     this.zoneList = [];
     this.firstData = false;
 
