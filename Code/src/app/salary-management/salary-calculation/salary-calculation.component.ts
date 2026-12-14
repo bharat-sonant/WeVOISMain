@@ -32,6 +32,7 @@ export class SalaryCalculationComponent implements OnInit {
   divLoader = "#divLoader";
   monthDays: any;
   serviceName = "salary-calculation";
+  internalUserData: any = null;
 
 
   salarySummary: salarySummary =
@@ -224,6 +225,7 @@ export class SalaryCalculationComponent implements OnInit {
         loaderTime = 84000;
       }
 
+      await this.loadInternalUserData();
       for (let i = 1; i <= this.monthDays; i++) {
         let monthDate = this.selectedYear + '-' + (this.selectedMonth < 10 ? '0' : '') + this.selectedMonth + '-' + (i < 10 ? '0' : '') + i;
         this.getSalaryFromDailyWork(monthDate, i, this.monthDays);
@@ -235,12 +237,49 @@ export class SalaryCalculationComponent implements OnInit {
     }
   }
 
+  // Internal users: dates present in {city}/InternalUserData/{year}/{month}.json (storage) are read from that file instead of DB
+  loadInternalUserData() {
+    return new Promise((resolve) => {
+      this.internalUserData = null;
+      if (localStorage.getItem("userType") == "External User") {
+        resolve(null);
+        return;
+      }
+      const path = this.fireStoragePath + this.commonService.getFireStoreCity() + "%2FInternalUserData%2F" + this.selectedYear + "%2F" + this.selectedMonthName + ".json?alt=media";
+      let internalInstance = this.httpService.get(path).subscribe(data => {
+        internalInstance.unsubscribe();
+        this.internalUserData = data;
+        resolve(data);
+      }, error => {
+        resolve(null);
+      });
+    });
+  }
+
+  getDataByPath(monthDate: any, dbPath: string) {
+    return new Promise((resolve) => {
+      if (this.internalUserData != null && this.internalUserData[monthDate] != null) {
+        let skipKeys = [String(this.selectedYear), String(this.selectedMonthName), String(monthDate)];
+        let value = this.internalUserData[monthDate];
+        let keys = dbPath.split("/").filter(key => !skipKeys.includes(key));
+        for (let i = 0; i < keys.length; i++) {
+          value = value != null ? value[keys[i]] : null;
+        }
+        resolve(value != undefined ? value : null);
+        return;
+      }
+      let dbInstance = this.db.object(dbPath).valueChanges().subscribe(data => {
+        dbInstance.unsubscribe();
+        resolve(data);
+      });
+    });
+  }
+
   getSalaryFromDailyWork(monthDate: any, index: any, days: any) {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getSalaryFromDailyWork");
     let dbPath = "DailyWorkDetail/" + this.selectedYear + "/" + this.selectedMonthName + "/" + monthDate;
-    let dailyWorkInstance = this.db.object(dbPath).valueChanges().subscribe(
-      dailyWorkData => {
-        dailyWorkInstance.unsubscribe();
+    this.getDataByPath(monthDate, dbPath).then(
+      (dailyWorkData: any) => {
         if (dailyWorkData != null) {
           this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getSalaryFromDailyWork", dailyWorkData);
           let keyArray = Object.keys(dailyWorkData);
@@ -316,8 +355,7 @@ export class SalaryCalculationComponent implements OnInit {
 
                     if (new Date(this.commonService.setTodayDate() + " " + inTime) > new Date(this.commonService.setTodayDate() + " " + outTime)) {
                       let dbPath = "WasteCollectionInfo/" + ward + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + monthDate + "/Summary/lastLineCompletedOn";
-                      let lastLineCompletedOnInstance = this.db.object(dbPath).valueChanges().subscribe(lastData => {
-                        lastLineCompletedOnInstance.unsubscribe();
+                      this.getDataByPath(monthDate, dbPath).then((lastData: any) => {
                         if (lastData != null) {
                           let hour = Number(lastData.toString().split(":")[0]) + 1;
                           outTime = (hour < 10 ? '0' : '') + hour + ":" + lastData.toString().split(":")[1] + ":00";
@@ -369,8 +407,7 @@ export class SalaryCalculationComponent implements OnInit {
       let wardLinesDataObj = JSON.parse(linesData);
       let totalLines = Number(wardLinesDataObj["totalLines"]);
       let dbPath = "WasteCollectionInfo/" + ward + "/" + this.selectedYear + "/" + this.selectedMonthName + "/" + monthDate + "/LineStatus";
-      let lineStatusInstance = this.db.object(dbPath).valueChanges().subscribe((data) => {
-        lineStatusInstance.unsubscribe();
+      this.getDataByPath(monthDate, dbPath).then((data: any) => {
 
         let inTimeDate = new Date(monthDate + " " + inTime);
         let outTimeDate = new Date();
