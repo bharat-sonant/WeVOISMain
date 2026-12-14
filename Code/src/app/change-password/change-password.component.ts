@@ -12,13 +12,11 @@ export class ChangePasswordComponent implements OnInit {
 
   constructor(public dbFireStore: AngularFirestore, public commonService: CommonService, private userService: UsersService) { }
 
-  oldPassword: any;
   userId: any;
   userKey: any;
   userJsonData:any;
   ngOnInit() {
     this.userId = localStorage.getItem("userID");
-    this.oldPassword = localStorage.getItem("userPassword");
     this.getPortalUsers();
   }
   
@@ -43,8 +41,13 @@ export class ChangePasswordComponent implements OnInit {
       this.commonService.setAlertMessage("error", "Please enter re-type password !!!");
       return;
     }
+    if (this.userJsonData == null || this.userJsonData[this.userId.toString()] == null) {
+      this.commonService.setAlertMessage("error", "Unable to verify user, Please try again !!!");
+      return;
+    }
     let oldPassword = $('#txtOldPassword').val();
-    if (oldPassword != this.oldPassword) {
+    // Old password is compared with the user's record fetched in memory, not with localStorage.
+    if (oldPassword != this.userJsonData[this.userId.toString()]["password"]) {
       this.commonService.setAlertMessage("error", "Old password not correct !!!");
       return;
     }

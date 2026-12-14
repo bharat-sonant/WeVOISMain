@@ -1265,8 +1265,19 @@ export class CommonService {
   }
 
   setNotificationPermissions(userId: any) {
-    let userList = JSON.parse(localStorage.getItem("webPortalUserList"));
-    let userDetails = userList.find((item) => item.userId == userId);
+    // Logged-in user's own settings are read from a fresh fetch (in memory), as webPortalUserList no longer keeps them.
+    const path = this.fireStorageCommonPath + "Common%2FPortalUsers.json?alt=media";
+    let portalUsersInstance = this.httpService.get(path).subscribe((portalUsersData: any) => {
+      portalUsersInstance.unsubscribe();
+      if (portalUsersData != null && userId != null) {
+        this.setNotificationPermissionsFromDetail(portalUsersData[userId.toString()]);
+      }
+    }, error => {
+      portalUsersInstance.unsubscribe();
+    });
+  }
+
+  setNotificationPermissionsFromDetail(userDetails: any) {
     if (userDetails != undefined) {
       if (userDetails.officeAppUserId != undefined) {
         localStorage.setItem("officeAppUserId", userDetails.officeAppUserId);

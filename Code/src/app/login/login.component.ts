@@ -30,6 +30,8 @@ export class LoginComponent implements OnInit {
   toDayDate: any;
   divLoader = "#divLoader";
   roleJSONData: any;
+  // Full user list (with password) is kept only in this variable for login comparison, never saved to any storage.
+  fullUserListRequest: Promise<any> = null;
 
   messageDetail: messageDetail = {
     type: "Good Morning"
@@ -42,7 +44,7 @@ export class LoginComponent implements OnInit {
     this.getMessage();
     this.getRendomBackground();
     this.userService.setPortalPages();
-    this.userService.setWebPortalUsers();
+    this.fullUserListRequest = this.userService.setWebPortalUsers();
     this.toDayDate = this.commonService.setTodayDate();
     $(".navbar-toggler").hide();
     $("#divSideMenus").hide();
@@ -74,7 +76,6 @@ export class LoginComponent implements OnInit {
         let key = keyArray[i];
         list.push({ city: key, latLng: cityCommonDataJsonData[key]["latLng"],cityLogo: cityCommonDataJsonData[key]["cityLogo"]});
         localStorage.setItem("CityCommonDataList", JSON.stringify(list));
-        console.log(list)
       }
     }, error => {
 
@@ -125,8 +126,30 @@ export class LoginComponent implements OnInit {
     localStorage.setItem("loginDate", this.toDayDate);
     let userName = $("#txtUserName").val();
     let password = $("#txtPassword").val();
-    let userList = JSON.parse(localStorage.getItem("webPortalUserList"));
-    let userDetails = userList.find((item) => item.email == userName && item.password == password && item.isDelete == 0);
+    this.getLoginUserList().then((userList: any) => {
+      if (userList == null) {
+        this.commonService.setAlertMessage("error", "Unable to verify login, Please try again !!!");
+        return;
+      }
+      let userDetails = userList.find((item) => item.email == userName && item.password == password && item.isDelete == 0);
+      this.processLogin(userDetails);
+    });
+  }
+
+  // Uses the list already loaded on page open (or still loading). Downloads again only if that load failed or was cleared.
+  getLoginUserList() {
+    if (this.fullUserListRequest == null) {
+      this.fullUserListRequest = this.userService.getPortalUserListFull();
+    }
+    return this.fullUserListRequest.then((userList: any) => {
+      if (userList == null) {
+        this.fullUserListRequest = null;
+      }
+      return userList;
+    });
+  }
+
+  processLogin(userDetails: any) {
     if (userDetails != undefined) {
       if (userDetails.accessCities == "") {
         this.commonService.setAlertMessage("error", "No access given to you, Please contact to admin, Thanks for you patience !!!");
@@ -148,7 +171,6 @@ export class LoginComponent implements OnInit {
       localStorage.setItem("userID", userDetails.userId);
       localStorage.setItem("userKey", userDetails.userKey);
       localStorage.setItem("userType", userDetails.userType);
-      localStorage.setItem("userPassword", userDetails.password);
       localStorage.setItem("roleId", userDetails.roleId);
       if (userDetails.officeAppUserId != 0) {
         localStorage.setItem("officeAppUserId", userDetails.officeAppUserId);
@@ -254,6 +276,7 @@ export class LoginComponent implements OnInit {
       if (this.expiryDate != null) {
         if (new Date(this.commonService.setTodayDate()) < new Date(this.expiryDate)) {
           localStorage.setItem("loginStatus", "Success");
+          this.fullUserListRequest = null;
           $(this.divLoader).show();
           let obj = {
             lastLogin: this.commonService.getTodayDateTime()
@@ -267,6 +290,7 @@ export class LoginComponent implements OnInit {
       } else {
         localStorage.setItem("expiryDate", null);
         localStorage.setItem("loginStatus", "Success");
+        this.fullUserListRequest = null;
         $(this.divLoader).show();
         let obj = {
           lastLogin: this.commonService.getTodayDateTime()

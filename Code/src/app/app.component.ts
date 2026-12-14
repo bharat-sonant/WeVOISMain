@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 
 import { CommonService } from './services/common/common.service';
 import { ToastrService } from 'ngx-toastr';
+import { UsersService } from './services/users/users.service';
 
 
 @Component({
@@ -19,7 +20,10 @@ export class AppComponent {
   
 
   
-  constructor(private router: Router, public db: AngularFireDatabase, public commonService: CommonService, private toastr: ToastrService) {
+  constructor(private router: Router, public db: AngularFireDatabase, public commonService: CommonService, private toastr: ToastrService, private usersService: UsersService) {
+
+    // Remove old sensitive portal user data (passwords/rights of all users) saved by older builds.
+    this.usersService.cleanupLegacyPortalUserData();
     
     let userKey = localStorage.getItem("userKey");
     if (userKey != null) {
