@@ -264,7 +264,10 @@ export class RealtimeMonitoringComponent implements OnInit {
       this.hiddenWardList = [{ zone: "1-2-11-12-13-19" }, { zone: "3-4-5-6-7-8" }, { zone: "9-10-15" }, { zone: "14-16-17-18" }, { zone: "20-21-22-23-24-25" }];
     }
     if (this.cityName == "sikar") {
-      this.hiddenWardList = [{ zone: "1" }, { zone: "2" }, { zone: "30-31" }, { zone: "42" }, { zone: "43" }, { zone: "46" }, { zone: "51" }, { zone: "52" }, { zone: "N-2" }, { zone: "N-25" }, { zone: "New-1" }, { zone: "New-53" }];
+      this.hiddenWardList = [{ zone: "1" }, { zone: "2" }, { zone: "30-31" }, { zone: "42" }, { zone: "43" }, { zone: "46" }, { zone: "51" }, { zone: "52" }, { zone: "N-2" }, { zone: "N-25" }, { zone: "New-1" }, { zone: "New-53" },
+        { zone: "3" }, { zone: "7-8" }, { zone: "10-11" }, { zone: "12-13" }, { zone: "16" }, { zone: "17" }, { zone: "18_19" }, { zone: "20" }, { zone: "21" }, { zone: "25" },
+        { zone: "29" }, { zone: "32" }, { zone: "33" }, { zone: "34-35" }, { zone: "36-37" }, { zone: "38" }, { zone: "39" }, { zone: "40" }, { zone: "41" }, { zone: "45" },
+        { zone: "50" }, { zone: "59" }, { zone: "60" }, { zone: "61" }, { zone: "62" }, { zone: "63" }, { zone: "64" }, { zone: "65" }, { zone: "N-13" }, { zone: "New-54" }];
     }
     this.zoneList = [];
     this.firstData = false;
