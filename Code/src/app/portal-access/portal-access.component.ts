@@ -1,5 +1,6 @@
 import { Component, OnInit } from "@angular/core";
 import { CommonService } from "../services/common/common.service";
+import { CityConfigService } from "../services/common/city-config.service";
 import { NgbModal } from "@ng-bootstrap/ng-bootstrap";
 import { Router, } from "@angular/router";
 import { HttpClient } from "@angular/common/http";
@@ -10,7 +11,7 @@ import { HttpClient } from "@angular/common/http";
   styleUrls: ["./portal-access.component.scss"],
 })
 export class PortalAccessComponent implements OnInit {
-  constructor(private commonService: CommonService, private modalService: NgbModal, public router: Router, public httpService: HttpClient) { }
+  constructor(private commonService: CommonService, private modalService: NgbModal, public router: Router, public httpService: HttpClient, private cityConfig: CityConfigService) { }
   accessCity: any[] = [];
   citySelectionList: any[] = [];
   jaipurCityList: any[] = [];
@@ -49,7 +50,7 @@ export class PortalAccessComponent implements OnInit {
     for (let i = 0; i < this.accessCity.length; i++) {
       let detail = cityList.find(item => item.city == this.accessCity[i]["city"]);
       if (detail != undefined) {
-        let cityDetailList = JSON.parse(localStorage.getItem("CityDetailList"));
+        let cityDetailList = this.cityConfig.getList();
         let cityDetail = cityDetailList.find(item => item.city == this.accessCity[i]["city"]);
         if (cityDetail != undefined) {
           let cityName = cityDetail.cityName;

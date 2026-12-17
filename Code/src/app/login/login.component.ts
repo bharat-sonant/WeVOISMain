@@ -8,6 +8,7 @@ import { CommonService } from "../services/common/common.service";
 import { UsersService } from "../services/users/users.service";
 import { AngularFirestore } from "@angular/fire/firestore";
 import { HttpClient } from "@angular/common/http";
+import { CityConfigService } from "../services/common/city-config.service";
 
 @Component({
   selector: "app-login",
@@ -15,7 +16,7 @@ import { HttpClient } from "@angular/common/http";
   styleUrls: ["./login.component.scss"],
 })
 export class LoginComponent implements OnInit {
-  constructor(public userService: UsersService, private router: Router, private commonService: CommonService, private toastr: ToastrService, public db: AngularFireDatabase, public dbFireStore: AngularFirestore, public httpService: HttpClient) { }
+  constructor(public userService: UsersService, private router: Router, private commonService: CommonService, private toastr: ToastrService, public db: AngularFireDatabase, public dbFireStore: AngularFirestore, public httpService: HttpClient, private cityConfig: CityConfigService) { }
   userId: any;
   userName: any = "admin";
   expiryDate: any;
@@ -52,18 +53,9 @@ export class LoginComponent implements OnInit {
   }
 
   setCityDetailList() {
-    const path = "https://firebasestorage.googleapis.com/v0/b/dtdnavigator.appspot.com/o/Common%2FCityDetails.json?alt=media";
-    let cityDetailJSONInstance = this.httpService.get(path).subscribe(cityDetailJsonData => {
-      cityDetailJSONInstance.unsubscribe();
-      let list = JSON.parse(JSON.stringify(cityDetailJsonData));
-      list = list.filter(item => item.isOuter == "no");
-      this.cityList = list.sort((a, b) => b.cityName > a.cityName ? 1 : -1);
-      localStorage.setItem("CityDetailList", JSON.stringify(cityDetailJsonData));
-      localStorage.setItem("cityList", JSON.stringify(this.cityList));
-    }, error => {
-
+    this.cityConfig.whenReady().then(() => {
+      this.cityList = this.cityConfig.getPortalCityList();
     });
-
   }
 
   setCommonCityData() {
@@ -132,7 +124,8 @@ export class LoginComponent implements OnInit {
         return;
       }
       let userDetails = userList.find((item) => item.email == userName && item.password == password && item.isDelete == 0);
-      this.processLogin(userDetails);
+      // City details may still be downloading in background
+      this.cityConfig.whenReady().then(() => this.processLogin(userDetails));
     });
   }
 

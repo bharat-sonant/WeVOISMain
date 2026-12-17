@@ -1,6 +1,7 @@
 import { Injectable } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { FirebaseService } from "../../firebase.service";
+import { CityConfigService } from "./city-config.service";
 
 /*
   Working Branch: an employee registered in one city (home city) whose GeneralDetails.branch is another city
@@ -34,7 +35,7 @@ export class ExternalEmployeeService {
   private dbList: any = {};
   private settingList: any = {};
 
-  constructor(private fs: FirebaseService, private httpService: HttpClient) { }
+  constructor(private fs: FirebaseService, private httpService: HttpClient, private cityConfig: CityConfigService) { }
 
   // ===== Databases =====
 
@@ -47,7 +48,7 @@ export class ExternalEmployeeService {
   }
 
   private getCityDetail(city: any) {
-    let list = JSON.parse(localStorage.getItem("CityDetailList")) || [];
+    let list = this.cityConfig.getList();
     return list.find(item => item.city == city);
   }
 
@@ -102,7 +103,7 @@ export class ExternalEmployeeService {
     if (name == "") {
       return "";
     }
-    let list = JSON.parse(localStorage.getItem("CityDetailList")) || [];
+    let list = this.cityConfig.getList();
     let detail = list.find(item => String(item.cityName || "").trim().toLowerCase() == name);
     return detail != undefined ? detail.city : "";
   }

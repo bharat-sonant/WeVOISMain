@@ -1,6 +1,7 @@
 import { Injectable, NgZone, PLATFORM_ID } from '@angular/core';
 import { AngularFireDatabase, AngularFireList, AngularFireObject } from "angularfire2/database";
 import { FirebaseAppConfig, _firebaseAppFactory } from "angularfire2";
+import { CityConfigService } from "./services/common/city-config.service";
 
 @Injectable({
   providedIn: 'root'
@@ -8,14 +9,14 @@ import { FirebaseAppConfig, _firebaseAppFactory } from "angularfire2";
 export class FirebaseService {
   private _db: AngularFireDatabase;
   public fireBase: any;
-  constructor(public zone: NgZone) { }
+  constructor(public zone: NgZone, private cityConfig: CityConfigService) { }
 
 
   getDatabaseByCity(city: any) {    
     let databaseName = "";
     let databaseURL = "";
     let storageBucket = "";
-    let list = JSON.parse(localStorage.getItem("CityDetailList"));
+    let list = this.cityConfig.getList();
     let detail = list.find(item => item.city == city);
     if (detail != undefined) {
       this.fireBase = {

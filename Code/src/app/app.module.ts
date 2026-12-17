@@ -1,5 +1,5 @@
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { NgModule } from '@angular/core';
+import { APP_INITIALIZER, NgModule } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClientModule } from '@angular/common/http';
 import { RouterModule } from '@angular/router';
@@ -15,6 +15,7 @@ import { AngularFireStorageModule } from 'angularfire2/storage';
 import { AngularFirestoreModule } from 'angularfire2/firestore';
 import { FirestoreSettingsToken } from '@angular/fire/firestore';
 import { SpeedTestModule } from 'ng-speed-test';
+import { CityConfigService } from './services/common/city-config.service';
 
 
 
@@ -43,6 +44,11 @@ let databaseName = "dtdnavigator";
 let databaseURL = "https://dtdnavigator.firebaseio.com";
 
 
+// Loads the city details in memory before any page opens
+export function loadCityConfig(cityConfig: CityConfigService) {
+  return () => cityConfig.load();
+}
+
 @NgModule({
   imports: [
     BrowserAnimationsModule,
@@ -64,7 +70,10 @@ let databaseURL = "https://dtdnavigator.firebaseio.com";
     AdminLayoutComponent,
    
   ],
-  providers: [{ provide: FirestoreSettingsToken, useValue: {} }],
+  providers: [
+    { provide: FirestoreSettingsToken, useValue: {} },
+    { provide: APP_INITIALIZER, useFactory: loadCityConfig, deps: [CityConfigService], multi: true }
+  ],
   bootstrap: [AppComponent]
 })
 export class AppModule {

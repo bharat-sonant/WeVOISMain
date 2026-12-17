@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { FirebaseService } from "../../firebase.service";
 import { CommonService } from '../../services/common/common.service';
+import { CityConfigService } from '../../services/common/city-config.service';
 import { HttpClient } from "@angular/common/http";
 
 @Component({
@@ -10,7 +11,7 @@ import { HttpClient } from "@angular/common/http";
 })
 export class WebPortalSettingComponent implements OnInit {
 
-  constructor(public fs: FirebaseService, private commonService: CommonService, public httpService: HttpClient) { }
+  constructor(public fs: FirebaseService, private commonService: CommonService, public httpService: HttpClient, private cityConfig: CityConfigService) { }
   db: any;
   cityName: any;
   firestotagePath: any;
@@ -177,7 +178,7 @@ export class WebPortalSettingComponent implements OnInit {
     if (this.vtsRouteLoaded) return;
     this.vtsRouteLoaded = true;
     this.vtsRouteLoading = true;
-    const rawList: any[] = JSON.parse(localStorage.getItem("CityDetailList") || "[]");
+    const rawList: any[] = this.cityConfig.getList();
     this.vtsRouteCityList = rawList.map((item: any) => ({
       city: item.city,
       cityName: item.cityName,

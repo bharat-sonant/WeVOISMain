@@ -4,6 +4,7 @@ import { Router } from "@angular/router";
 import { ToastrService } from "ngx-toastr";
 import { AngularFirestore } from "@angular/fire/firestore";
 import { FirebaseService } from "../../firebase.service";
+import { CityConfigService } from "./city-config.service";
 import { HttpClient } from "@angular/common/http";
 import * as CryptoJS from 'crypto-js';
 import { AngularFireStorage } from "angularfire2/storage";
@@ -14,7 +15,7 @@ import { resolve } from "dns";
   providedIn: "root",
 })
 export class CommonService {
-  constructor(private router: Router, private storage: AngularFireStorage, public dbFireStore: AngularFirestore, public fs: FirebaseService, private toastr: ToastrService, public httpService: HttpClient) { }
+  constructor(private router: Router, private storage: AngularFireStorage, public dbFireStore: AngularFirestore, public fs: FirebaseService, private toastr: ToastrService, public httpService: HttpClient, private cityConfig: CityConfigService) { }
 
   notificationInterval: any;
   fsDb: any;
@@ -26,7 +27,7 @@ export class CommonService {
   fireStorageCommonPath = "https://firebasestorage.googleapis.com/v0/b/dtdnavigator.appspot.com/o/";
 
   setStoragePath(city: any) {
-    let list = JSON.parse(localStorage.getItem("CityDetailList"));
+    let list = this.cityConfig.getList();
     let detail = list.find(item => item.city == city);
     if (detail != undefined) {
       this.fireStoragePath = detail.firebaseStoragePath;
@@ -160,7 +161,7 @@ export class CommonService {
   getDefaultCardPrefix() {
     let cardPrefix = "";
     let cityName = localStorage.getItem("cityName");
-    let list = JSON.parse(localStorage.getItem("CityDetailList"));
+    let list = this.cityConfig.getList();
     let detail = list.find(item => item.city == cityName);
     if (detail != undefined) {
       cardPrefix = detail.key;

@@ -7,6 +7,7 @@ import { NgbModal } from "@ng-bootstrap/ng-bootstrap";
 //services
 import { CommonService } from "../../services/common/common.service";
 import { FirebaseService } from "../../firebase.service";
+import { CityConfigService } from "../../services/common/city-config.service";
 import { MapService } from "../../services/map/map.service";
 import * as $ from "jquery";
 import { ToastrService } from "ngx-toastr";
@@ -48,7 +49,7 @@ export class SidebarComponent implements OnInit {
   citySelectionList: any[] = [];
   jaipurCityList: any[] = [];
 
-  constructor(private connectionService: ConnectionService, public fb: FirebaseService, private modalService: NgbModal, public httpService: HttpClient, private mapService: MapService, private commonService: CommonService, private toastr: ToastrService, public router: Router) { }
+  constructor(private connectionService: ConnectionService, public fb: FirebaseService, private modalService: NgbModal, public httpService: HttpClient, private mapService: MapService, private commonService: CommonService, private toastr: ToastrService, public router: Router, private cityConfig: CityConfigService) { }
 
   zoneList: any[];
   toDayDate: any;
@@ -931,7 +932,7 @@ export class SidebarComponent implements OnInit {
       let detail = cityList.find(item => item.city == this.accessCity[i]["city"]);
       if (detail != undefined) {
 
-        let cityDetailList = JSON.parse(localStorage.getItem("CityDetailList"));
+        let cityDetailList = this.cityConfig.getList();
         let cityDetail = cityDetailList.find(item => item.city == this.accessCity[i]["city"]);
         if (cityDetail != undefined) {
           let cityName = cityDetail.cityName;
