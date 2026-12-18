@@ -12,6 +12,7 @@ import { ActivatedRoute, Router } from "@angular/router";
 import { FirebaseService } from "../firebase.service";
 import { BackEndServiceUsesHistoryService } from '../services/common/back-end-service-uses-history.service';
 import { DataUsageService, UsageSession } from '../services/common/data-usage.service';
+import { getDutyVehicle, getSubstitutionsForDate, toSeconds } from '../services/common/vehicle-substitution';
 
 @Component({
   selector: 'app-route-tracking',
@@ -414,6 +415,7 @@ export class RouteTrackingComponent {
                 }
               }
             }
+            this.setBreakdownVehicles(vehicles, selectedYear, selectedMonthName);
           }
         });
       }
@@ -432,16 +434,88 @@ export class RouteTrackingComponent {
     }
   }
 
+  /**
+   * Hisar only: where a vehicle covered for a breakdown vehicle, show the
+   * breakdown vehicle's number in the list. Route and km are those of the
+   * vehicle that actually worked, limited to its duty time in this ward.
+   * If anything fails the list is left as it is.
+   */
+  setBreakdownVehicles(vehicles: string[], year: string, monthName: string) {
+    if (localStorage.getItem("cityName") != "hisar") { return; }
+    const list = this.vtsVehicleList;
+    const date = this.selectedDate;
+    const zone = this.selectedZone;
+    const masterPath = "https://wevois-vts-default-rtdb.firebaseio.com/HisarSwmMaster/";
+    const recSubs = this.usage.recorder("getSubstitutions", "rtdb");
+    this.httpService.get(masterPath + "Substitutions.json").subscribe((subs: any) => {
+      recSubs(subs);
+      const recMaster = this.usage.recorder("getSubstitutionVehicles", "rtdb");
+      this.httpService.get(masterPath + "Vehicles.json").subscribe((master: any) => {
+        recMaster(master);
+        const daySubs = getSubstitutionsForDate(subs, master, date);
+        if (daySubs.length == 0) { return; }
+
+        const recSummary = this.usage.recorder("getSubstitutionDutyTimes", "rtdb");
+        let summaryInstance = this.db.object("WasteCollectionInfo/" + zone + "/" + year + "/" + monthName + "/" + date + "/Summary").valueChanges().subscribe((summary: any) => {
+          recSummary(summary);
+          summaryInstance.unsubscribe();
+          if (summary == null) { return; }
+          const inTimes = (summary.dutyInTime || "").split(",");
+          const outTimes = (summary.dutyOutTime || "").split(",");
+          const now = new Date();
+          const nowSeconds = date == this.commonService.setTodayDate() ? now.getHours() * 3600 + now.getMinutes() * 60 : null;
+
+          list.forEach(item => {
+            const shown: string[] = [];
+            const dutyTimes: any[] = [];
+            vehicles.forEach((v, i) => {
+              if (v.toString().trim() != item.vehicle) { return; }
+              const name = getDutyVehicle(item.vehicle, inTimes[i], outTimes[i], daySubs, nowSeconds);
+              if (shown.indexOf(name) == -1) { shown.push(name); }
+              dutyTimes.push({ from: toSeconds(inTimes[i]), to: toSeconds(outTimes[i]) });
+            });
+            if (shown.join(",") != item.vehicle) {
+              item.displayVehicle = shown.join(",");
+              item.dutyTimes = dutyTimes;
+              this.redrawVTSRoute(list, list.indexOf(item));
+            }
+          });
+        });
+      }, () => { });
+    }, () => { });
+  }
+
+  /** Route points to show: only the duty times when the vehicle covered for another, else the whole day. */
+  getShownRoute(index: any) {
+    const item = this.vtsVehicleList[index];
+    if (!item.dutyTimes) { return item.routeList; }
+    return item.routeList.filter(point => {
+      const time = toSeconds(point.time);
+      // duty off is saved without seconds, so its whole minute counts; no duty off = still running
+      return item.dutyTimes.some(d => d.from !== null && time >= d.from && (d.to === null || time < d.to + 60));
+    });
+  }
+
+  /** Draws the route and km again, if the route had already loaded before the duty times were known. */
+  redrawVTSRoute(list: any[], index: any) {
+    if (list !== this.vtsVehicleList || list[index].routeList.length == 0) { return; }
+    list[index].km = "0.00";
+    this.getVTSRouteDistance(index);
+    if (this.routePolyline[index]) { this.routePolyline[index].setMap(null); }
+    if ((<HTMLInputElement>document.getElementById("chkVTS")).checked) { this.drowVTSRoute(index); }
+  }
+
   drowVTSRoute(index: any) {
     if ((<HTMLInputElement>document.getElementById("chk" + index)).checked == false) {
       this.routePolyline[index].setMap(null);
     }
     else {
-      if (this.vtsVehicleList[index].routeList.length > 0) {
+      const route = this.getShownRoute(index);
+      if (route.length > 0) {
         let lineData = [];
-        for (let i = 0; i < this.vtsVehicleList[index].routeList.length; i++) {
-          let lat = this.vtsVehicleList[index].routeList[i]["latLng"].split(",")[0];
-          let lng = this.vtsVehicleList[index].routeList[i]["latLng"].split(",")[1];
+        for (let i = 0; i < route.length; i++) {
+          let lat = route[i]["latLng"].split(",")[0];
+          let lng = route[i]["latLng"].split(",")[1];
           lineData.push({ lat: parseFloat(lat), lng: parseFloat(lng) });
         }
         let line = new google.maps.Polyline({
@@ -457,11 +531,12 @@ export class RouteTrackingComponent {
 
   getVTSRouteDistance(index: any) {
     let vtsKM = 0;
-    for (let i = 0; i < this.vtsVehicleList[index].routeList.length - 1; i++) {
-      let lat = this.vtsVehicleList[index].routeList[i]["latLng"].split(",")[0];
-      let lng = this.vtsVehicleList[index].routeList[i]["latLng"].split(",")[1];
-      let latNext = this.vtsVehicleList[index].routeList[i + 1]["latLng"].split(",")[0];
-      let lngNext = this.vtsVehicleList[index].routeList[i + 1]["latLng"].split(",")[1];
+    const route = this.getShownRoute(index);
+    for (let i = 0; i < route.length - 1; i++) {
+      let lat = route[i]["latLng"].split(",")[0];
+      let lng = route[i]["latLng"].split(",")[1];
+      let latNext = route[i + 1]["latLng"].split(",")[0];
+      let lngNext = route[i + 1]["latLng"].split(",")[1];
       vtsKM += Math.round(Number(this.commonService.getDistanceFromLatLonInKm(lat, lng, latNext, lngNext)));
     }
     if (vtsKM > 0) {
