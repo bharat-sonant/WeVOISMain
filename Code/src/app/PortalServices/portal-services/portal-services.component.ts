@@ -129,6 +129,12 @@ export class PortalServicesComponent implements OnInit {
         if (userAccessList[i]["pageId"] == "8A18" && userAccessList[i]["userId"] == this.userId && userAccessList[i]["city"] == this.cityName) {
           $("#divCircleSettings").show();
         }
+        if (userAccessList[i]["pageId"] == "8A17" && userAccessList[i]["userId"] == this.userId && userAccessList[i]["city"] == this.cityName) {
+          $("#divHisarSwmVehicle").show();
+        }
+        if (userAccessList[i]["pageId"] == "8A19" && userAccessList[i]["userId"] == this.userId && userAccessList[i]["city"] == this.cityName) {
+          $("#divManageWards").show();
+        }
       }
     }
   }
