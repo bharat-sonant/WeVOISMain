@@ -1,4 +1,4 @@
-import { Component, OnInit, NgZone } from '@angular/core';
+import { Component, OnInit, AfterViewInit, NgZone, ViewChild, ElementRef, HostListener } from '@angular/core';
 import { FirebaseService } from "../../firebase.service";
 import { CommonService } from '../../services/common/common.service';
 import { HttpClient } from "@angular/common/http";
@@ -11,7 +11,9 @@ import { catchError, map } from 'rxjs/operators';
   templateUrl: './monthly-fuel-report.component.html',
   styleUrls: ['./monthly-fuel-report.component.scss']
 })
-export class MonthlyFuelReportComponent implements OnInit {
+export class MonthlyFuelReportComponent implements OnInit, AfterViewInit {
+
+  @ViewChild('powerBiCard', { static: false }) powerBiCard: ElementRef;
 
   constructor(public fs: FirebaseService, private besuh: BackEndServiceUsesHistoryService, private commonService: CommonService, public httpService: HttpClient, private zone: NgZone) { }
 
@@ -59,6 +61,21 @@ export class MonthlyFuelReportComponent implements OnInit {
     this.commonService.chkUserPageAccess(window.location.href, this.cityName);
     this.commonService.savePageLoadHistory("General-Reports", "Monthly-Fuel-Report", localStorage.getItem("userID"));
     this.setDefault();
+  }
+
+  ngAfterViewInit() {
+    this.fitPowerBiCard();
+  }
+
+  // Stretch the Power BI card from where it starts down to the bottom of the window,
+  // so the report's toolbar sits at the bottom of the screen.
+  @HostListener('window:resize')
+  fitPowerBiCard() {
+    if (!this.powerBiCard) { return; }
+    const card = this.powerBiCard.nativeElement as HTMLElement;
+    const top = card.getBoundingClientRect().top + window.pageYOffset;
+    const height = Math.max(300, window.innerHeight - top);
+    card.style.setProperty('height', height + 'px', 'important');
   }
 
   setDefault() {

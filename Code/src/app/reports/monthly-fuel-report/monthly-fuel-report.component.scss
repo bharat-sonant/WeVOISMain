@@ -2335,14 +2335,22 @@ table th {
     height: 100%;
 }
 
-// Power BI iframe keeps its 600px size; only the empty padding around it is removed so the table gets that width.
+// The card is 88vh tall; the iframe fills the card exactly so the report fits the view without an inner scrollbar.
 .report-chart-col .card-body{
+    position: relative;
+    width: 600px;
     padding: 0px;
-    overflow-x: hidden!important;
-    overflow-y: auto!important;
+    min-height: 0;
+    overflow: hidden!important;
 }
 .report-chart-col iframe{
     display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 600px;
+    height: 100%!important;
+    border: 0;
 }
 
 // Table: every column keeps its content on one line; when columns need more width than available,
