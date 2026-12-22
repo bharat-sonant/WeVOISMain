@@ -12,7 +12,7 @@ import { ActivatedRoute, Router } from "@angular/router";
 import { FirebaseService } from "../firebase.service";
 import { BackEndServiceUsesHistoryService } from '../services/common/back-end-service-uses-history.service';
 import { DataUsageService, UsageSession } from '../services/common/data-usage.service';
-import { getDutyVehicle, getSubstitutionsForDate, toSeconds } from '../services/common/vehicle-substitution';
+import { getCoveredTimes, getDutyVehicle, getSubstitutionsForDate, sameVehicle, toSeconds } from '../services/common/vehicle-substitution';
 
 @Component({
   selector: 'app-route-tracking',
@@ -415,7 +415,7 @@ export class RouteTrackingComponent {
                 }
               }
             }
-            this.setBreakdownVehicles(vehicles, selectedYear, selectedMonthName);
+            this.setBreakdownVehicles(vehicles, selectedYear, selectedMonthName, latCity, lngCity);
           }
         });
       }
@@ -438,9 +438,11 @@ export class RouteTrackingComponent {
    * Hisar only: where a vehicle covered for a breakdown vehicle, show the
    * breakdown vehicle's number in the list. Route and km are those of the
    * vehicle that actually worked, limited to its duty time in this ward.
-   * If anything fails the list is left as it is.
+   * When the duty was saved with the breakdown vehicle itself, the part inside
+   * the substitution window uses the covering vehicle's route if it is longer
+   * (setCoveringRoutes). If anything fails the list is left as it is.
    */
-  setBreakdownVehicles(vehicles: string[], year: string, monthName: string) {
+  setBreakdownVehicles(vehicles: string[], year: string, monthName: string, latCity?: any, lngCity?: any) {
     if (localStorage.getItem("cityName") != "hisar") { return; }
     const list = this.vtsVehicleList;
     const date = this.selectedDate;
@@ -480,28 +482,123 @@ export class RouteTrackingComponent {
               this.redrawVTSRoute(list, list.indexOf(item));
             }
           });
+          this.setCoveringRoutes(list, vehicles, inTimes, outTimes, daySubs, latCity, lngCity);
         });
       }, () => { });
     }, () => { });
   }
 
+  /**
+   * Hisar only: a duty saved with a breakdown vehicle, inside its substitution
+   * window, was done by the covering vehicle. Load the covering vehicle's route
+   * for those times; getShownParts uses it when it is longer than the
+   * breakdown vehicle's own route there. The number shown stays the same.
+   */
+  setCoveringRoutes(list: any[], vehicles: string[], inTimes: string[], outTimes: string[], daySubs: any[], latCity: any, lngCity: any) {
+    const date = this.selectedDate;
+    list.forEach(item => {
+      // a covering vehicle that is itself on this ward's list already shows its own route
+      const times = getCoveredTimes(item.vehicle, vehicles, inTimes, outTimes, daySubs)
+        .filter(t => !vehicles.some(v => sameVehicle(v, t.by)));
+      if (times.length == 0) { return; }
+      const byList = times.map(t => t.by).filter((by, i, all) => all.indexOf(by) == i);
+      Promise.all(byList.map(by => this.getCoveringPoints(by, date, latCity, lngCity).then(points => {
+        const byTimes = times.filter(t => t.by == by);
+        return points.filter(p => this.isInTimes(p.time, byTimes));
+      }))).then(parts => {
+        if (list !== this.vtsVehicleList) { return; }
+        const route = [].concat(...parts).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+        if (route.length < 2) { return; }
+        item.cover = { times: times, routeList: route };
+        this.redrawVTSRoute(list, list.indexOf(item));
+      }).catch(() => { });
+    });
+  }
+
+  /** VTS route points of a vehicle for the date, read the same way as getVTSRoute. */
+  getCoveringPoints(vehicle: string, date: string, latCity: any, lngCity: any): Promise<any[]> {
+    return new Promise((resolve) => {
+      const recChasis = this.usage.recorder("getCoveringRoute_chasisNumber", "rtdb");
+      let chasisInstance = this.db.object("VehicleChesisNumber/" + vehicle).valueChanges().subscribe((chasisData: any) => {
+        recChasis(chasisData);
+        chasisInstance.unsubscribe();
+        if (chasisData == null) { resolve([]); return; }
+        const path = "https://wevois-vts-default-rtdb.firebaseio.com/VehicleRoute/" + chasisData.toString() + "/" + date + ".json";
+        const recVts = this.usage.recorder("getCoveringRoute_vtsDatabase", "rtdb");
+        this.httpService.get(path).subscribe((data: any) => {
+          recVts(data);
+          const list = [];
+          if (data != null) {
+            let keyArray = Object.keys(data);
+            for (let j = 0; j < keyArray.length - 2; j++) {
+              let lat1 = Number(data[keyArray[j]].toString().split(",")[0]);
+              let lng1 = Number(data[keyArray[j]].toString().split(",")[1]);
+              if (latCity == null || this.getDistanceFromLatLonInKm(lat1, lng1, latCity, lngCity) < 150000) {
+                list.push({ time: keyArray[j], latLng: data[keyArray[j]] });
+              }
+            }
+          }
+          resolve(list);
+        }, () => resolve([]));
+      }, () => resolve([]));
+    });
+  }
+
+  isInTimes(time: any, times: any[]) {
+    const seconds = toSeconds(time);
+    return seconds !== null && times.some(t => seconds >= t.from && seconds < t.to);
+  }
+
   /** Route points to show: only the duty times when the vehicle covered for another, else the whole day. */
   getShownRoute(index: any) {
+    const parts = this.getShownParts(index);
+    if (parts.length == 1) { return parts[0]; }
+    return [].concat(...parts).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+  }
+
+  /**
+   * The route as parts, each measured on its own: the vehicle's own route and,
+   * for the times another vehicle covered its duty, that vehicle's route when
+   * it is longer than the vehicle's own route in those times (setCoveringRoutes).
+   */
+  getShownParts(index: any): any[][] {
     const item = this.vtsVehicleList[index];
-    if (!item.dutyTimes) { return item.routeList; }
-    return item.routeList.filter(point => {
-      const time = toSeconds(point.time);
-      // duty off is saved without seconds, so its whole minute counts; no duty off = still running
-      return item.dutyTimes.some(d => d.from !== null && time >= d.from && (d.to === null || time < d.to + 60));
-    });
+    let route = item.routeList;
+    if (item.dutyTimes) {
+      route = item.routeList.filter(point => {
+        const time = toSeconds(point.time);
+        // duty off is saved without seconds, so its whole minute counts; no duty off = still running
+        return item.dutyTimes.some(d => d.from !== null && time >= d.from && (d.to === null || time < d.to + 60));
+      });
+    }
+    if (!item.cover) { return [route]; }
+    const ownCovered = route.filter(point => this.isInTimes(point.time, item.cover.times));
+    if (this.getRouteMeters(item.cover.routeList) <= this.getRouteMeters(ownCovered)) { return [route]; }
+    return [route.filter(point => !this.isInTimes(point.time, item.cover.times)), item.cover.routeList];
+  }
+
+  getRouteMeters(route: any[]) {
+    let meters = 0;
+    for (let i = 0; i < route.length - 1; i++) {
+      let lat = route[i]["latLng"].split(",")[0];
+      let lng = route[i]["latLng"].split(",")[1];
+      let latNext = route[i + 1]["latLng"].split(",")[0];
+      let lngNext = route[i + 1]["latLng"].split(",")[1];
+      meters += Math.round(Number(this.commonService.getDistanceFromLatLonInKm(lat, lng, latNext, lngNext)));
+    }
+    return meters;
   }
 
   /** Draws the route and km again, if the route had already loaded before the duty times were known. */
   redrawVTSRoute(list: any[], index: any) {
-    if (list !== this.vtsVehicleList || list[index].routeList.length == 0) { return; }
-    list[index].km = "0.00";
+    if (list !== this.vtsVehicleList || index < 0) { return; }
+    const item = list[index];
+    if (item.routeList.length == 0 && !item.cover) { return; }
+    item.km = "0.00";
     this.getVTSRouteDistance(index);
     if (this.routePolyline[index]) { this.routePolyline[index].setMap(null); }
+    const check = <HTMLInputElement>document.getElementById("chk" + index);
+    if (item.cover && check) { check.checked = true; }
     if ((<HTMLInputElement>document.getElementById("chkVTS")).checked) { this.drowVTSRoute(index); }
   }
 
@@ -531,14 +628,7 @@ export class RouteTrackingComponent {
 
   getVTSRouteDistance(index: any) {
     let vtsKM = 0;
-    const route = this.getShownRoute(index);
-    for (let i = 0; i < route.length - 1; i++) {
-      let lat = route[i]["latLng"].split(",")[0];
-      let lng = route[i]["latLng"].split(",")[1];
-      let latNext = route[i + 1]["latLng"].split(",")[0];
-      let lngNext = route[i + 1]["latLng"].split(",")[1];
-      vtsKM += Math.round(Number(this.commonService.getDistanceFromLatLonInKm(lat, lng, latNext, lngNext)));
-    }
+    this.getShownParts(index).forEach(part => { vtsKM += this.getRouteMeters(part); });
     if (vtsKM > 0) {
       this.vtsVehicleList[index].km = (vtsKM / 1000).toFixed(2);
     }

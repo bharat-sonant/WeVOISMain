@@ -125,6 +125,7 @@ export class UsersService {
             let canAccessBIDashboard = 0;
             let canAddWardDutyOn = 0;
             let canReimburseFuel = 0;
+            let canCloseComplaint = 0;
             let canUploadDailySalary = 0;
             let canApproveDailyWork = 0;
             let canAcessVendorAgreement = 0;
@@ -180,6 +181,9 @@ export class UsersService {
             if (data[key]["canReimburseFuel"] != undefined) {
               canReimburseFuel = data[key]["canReimburseFuel"];
             }
+            if (data[key]["canCloseComplaint"] != undefined) {
+              canCloseComplaint = data[key]["canCloseComplaint"];
+            }
             if (data[key]["canUploadDailySalary"] != undefined) {
               canUploadDailySalary = data[key]["canUploadDailySalary"];
             }
@@ -226,6 +230,7 @@ export class UsersService {
               canAccessBIDashboard: canAccessBIDashboard,
               canAddWardDutyOn: canAddWardDutyOn,
               canReimburseFuel: canReimburseFuel,
+              canCloseComplaint: canCloseComplaint,
               canUploadDailySalary: canUploadDailySalary,
               canApproveDailyWork: canApproveDailyWork,
               canAcessVendorAgreement:canAcessVendorAgreement,
