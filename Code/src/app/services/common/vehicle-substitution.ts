@@ -42,7 +42,7 @@ export function getSubstitutionsForDate(subs: any, vehicles: any, date: string):
       if (endedTime !== null) { to = Math.min(to, endedTime); }
     }
     if (to > from) {
-      list.push({ secondary: normalize(secondary.vehicleRegNumber), primaryReg: primary.vehicleRegNumber, from: from, to: to });
+      list.push({ secondary: normalize(secondary.vehicleRegNumber), secondaryReg: secondary.vehicleRegNumber, primaryReg: primary.vehicleRegNumber, from: from, to: to });
     }
   });
   return list;
@@ -66,4 +66,34 @@ export function getDutyVehicle(vehicle: string, inTime: any, outTime: any, daySu
     return (Math.min(end, s.to) - Math.max(start, s.from)) * 2 >= end - start;
   });
   return match ? match.primaryReg : vehicle;
+}
+
+/** True when two vehicle numbers are the same, ignoring spaces, dashes and case. */
+export function sameVehicle(a: any, b: any): boolean {
+  return normalize(a) === normalize(b);
+}
+
+/**
+ * Times (seconds of the day) when a breakdown vehicle's own duties fell inside
+ * its substitution window, with the vehicle that covered: [{ from, to, by }].
+ * dutyVehicles, inTimes and outTimes are the ward's comma lists, in duty order.
+ */
+export function getCoveredTimes(vehicle: string, dutyVehicles: string[], inTimes: string[], outTimes: string[], daySubs: any[]): any[] {
+  const subs = (daySubs || []).filter((s) => sameVehicle(s.primaryReg, vehicle));
+  const times: any[] = [];
+  if (subs.length == 0) { return times; }
+  (dutyVehicles || []).forEach((dutyVehicle, i) => {
+    if (!sameVehicle(dutyVehicle, vehicle)) { return; }
+    const start = toSeconds(inTimes[i]);
+    if (start === null) { return; }
+    const end = toSeconds(outTimes[i]);
+    // duty off is saved without seconds, so its whole minute counts; no duty off = still running
+    const dutyEnd = end === null ? DAY_SECONDS : end + 60;
+    subs.forEach((s) => {
+      const from = Math.max(start, s.from);
+      const to = Math.min(dutyEnd, s.to);
+      if (to > from) { times.push({ from: from, to: to, by: s.secondaryReg }); }
+    });
+  });
+  return times;
 }
