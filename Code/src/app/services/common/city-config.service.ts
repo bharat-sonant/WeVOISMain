@@ -64,7 +64,16 @@ export class CityConfigService {
   }
 
   private download(attempt: number): Promise<any> {
-    return this.httpService.get(this.cityDetailPath).pipe(timeout(this.requestTimeout)).toPromise().then((data: any) => {
+    // Login page always downloads a fresh file (and updates the copy in browser cache), other pages use the cached copy
+    let cache: RequestCache = /\/login$/.test(window.location.pathname) ? "reload" : "default";
+    let request = fetch(this.cityDetailPath, { cache: cache }).then(response => {
+      if (!response.ok) {
+        throw new Error("City details not found");
+      }
+      return response.json();
+    });
+    let timer = new Promise((resolve, reject) => setTimeout(() => reject(new Error("Timeout")), this.requestTimeout));
+    return Promise.race([request, timer]).then((data: any) => {
       if (!Array.isArray(data) || data.length == 0) {
         throw new Error("City details not found");
       }

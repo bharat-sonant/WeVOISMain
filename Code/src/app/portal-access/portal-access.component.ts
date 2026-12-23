@@ -1,4 +1,4 @@
-import { Component, OnInit } from "@angular/core";
+import { Component, OnDestroy, OnInit } from "@angular/core";
 import { CommonService } from "../services/common/common.service";
 import { CityConfigService } from "../services/common/city-config.service";
 import { NgbModal } from "@ng-bootstrap/ng-bootstrap";
@@ -10,7 +10,7 @@ import { HttpClient } from "@angular/common/http";
   templateUrl: "./portal-access.component.html",
   styleUrls: ["./portal-access.component.scss"],
 })
-export class PortalAccessComponent implements OnInit {
+export class PortalAccessComponent implements OnInit, OnDestroy {
   constructor(private commonService: CommonService, private modalService: NgbModal, public router: Router, public httpService: HttpClient, private cityConfig: CityConfigService) { }
   accessCity: any[] = [];
   citySelectionList: any[] = [];
@@ -22,6 +22,16 @@ export class PortalAccessComponent implements OnInit {
     this.commonService.setStoragePath(localStorage.getItem("cityName"));
     this.accessCity = JSON.parse(localStorage.getItem("accessCity"));
     this.setCommonCityData();
+  }
+
+  // This page hides the menu, so show it again and set the sidebar for the selected city
+  ngOnDestroy() {
+    $(".navbar-toggler").css("display", "");
+    $("#divSideMenus").css("display", "");
+    $("#divMainContent").css("width", "");
+    if (localStorage.getItem("loginStatus") == "Success") {
+      this.commonService.citySelected.next();
+    }
   }
 
   setCommonCityData() {
@@ -85,7 +95,7 @@ export class PortalAccessComponent implements OnInit {
     localStorage.setItem("cityName", cityName);
     localStorage.setItem("isCityChange", "yes");
     this.closeMapModel();
-    window.location.href = "/" + cityName + "/home";
+    this.router.navigate(["/" + cityName + "/home"]);
   }
 
 

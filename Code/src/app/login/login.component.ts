@@ -1,4 +1,4 @@
-import { Component, OnInit } from "@angular/core";
+import { Component, OnDestroy, OnInit } from "@angular/core";
 import { Router } from "@angular/router";
 import { ToastrService } from "ngx-toastr";
 import * as $ from "jquery";
@@ -15,7 +15,7 @@ import { CityConfigService } from "../services/common/city-config.service";
   templateUrl: "./login.component.html",
   styleUrls: ["./login.component.scss"],
 })
-export class LoginComponent implements OnInit {
+export class LoginComponent implements OnInit, OnDestroy {
   constructor(public userService: UsersService, private router: Router, private commonService: CommonService, private toastr: ToastrService, public db: AngularFireDatabase, public dbFireStore: AngularFirestore, public httpService: HttpClient, private cityConfig: CityConfigService) { }
   userId: any;
   userName: any = "admin";
@@ -50,6 +50,16 @@ export class LoginComponent implements OnInit {
     $(".navbar-toggler").hide();
     $("#divSideMenus").hide();
     $("#divMainContent").css("width", "calc(100% - 1px)");
+  }
+
+  // This page hides the menu, so show it again and set the sidebar for the city of the user
+  ngOnDestroy() {
+    $(".navbar-toggler").css("display", "");
+    $("#divSideMenus").css("display", "");
+    $("#divMainContent").css("width", "");
+    if (localStorage.getItem("loginStatus") == "Success") {
+      this.commonService.citySelected.next();
+    }
   }
 
   setCityDetailList() {
@@ -306,9 +316,9 @@ export class LoginComponent implements OnInit {
       localStorage.setItem("cityName", this.cityName);
       localStorage.setItem("isCityChange", "yes");
       if (this.accessCity.length === 1) {
-        window.location.href = "/" + this.accessCity[0].city + "/home";
+        this.router.navigate(["/" + this.accessCity[0].city + "/home"]);
       } else {
-        window.location.href = "/portal-access";
+        this.router.navigate(["/portal-access"]);
       }
     }
     else {

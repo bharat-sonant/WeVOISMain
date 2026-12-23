@@ -10,12 +10,16 @@ import * as CryptoJS from 'crypto-js';
 import { AngularFireStorage } from "angularfire2/storage";
 import * as XLSX from 'xlsx';
 import { resolve } from "dns";
+import { Subject } from "rxjs";
 
 @Injectable({
   providedIn: "root",
 })
 export class CommonService {
   constructor(private router: Router, private storage: AngularFireStorage, public dbFireStore: AngularFirestore, public fs: FirebaseService, private toastr: ToastrService, public httpService: HttpClient, private cityConfig: CityConfigService) { }
+
+  // Sent when login / choose city page closes, so that the sidebar sets itself for the selected city
+  citySelected = new Subject<void>();
 
   notificationInterval: any;
   fsDb: any;

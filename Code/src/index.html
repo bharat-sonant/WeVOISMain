@@ -8,7 +8,8 @@
     <script>
         // Starts downloading the city details along with the app, so that pages do not wait for them later.
         // Keep this url same as cityDetailPath in city-config.service.ts. Logout does not need these details.
-        if (location.pathname != "/logout") {
+        // Login page takes a fresh file itself (see city-config.service.ts), so it is not started here.
+        if (location.pathname != "/logout" && !/\/login$/.test(location.pathname)) {
             var cityDetailLink = document.createElement("link");
             cityDetailLink.rel = "preload";
             cityDetailLink.as = "fetch";
@@ -154,8 +155,6 @@
 </head>
 
 <body>
-    <!-- Choose city skeleton and home loader, shown while the app is loading -->
-    <script src="assets/js/start-loader.js"></script>
     <app-root>
 
     </app-root>

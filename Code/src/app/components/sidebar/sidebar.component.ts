@@ -71,7 +71,15 @@ export class SidebarComponent implements OnInit {
 
   ngOnInit() {
     this.checkLoginDate();
-    this.setDefault();
+    this.commonService.citySelected.subscribe(() => this.setSelectedCity());
+    this.setSelectedCity();
+  }
+
+  // City is not selected yet on login and choose city page, so the sidebar is set when these pages close (see citySelected)
+  setSelectedCity() {
+    if (!/\/(login|portal-access)$/.test(window.location.pathname)) {
+      this.setDefault();
+    }
   }
 
   setDefault() {
