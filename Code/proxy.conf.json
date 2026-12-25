@@ -1,10 +1,6 @@
 {
     "/api": {
-      "target": "https://firebasestorage.googleapis.com/v0/b/dtdnavigator.appspot.com",
-      "secure": true,
-      "changeOrigin": true,
-      "pathRewrite": {
-        "^/api": ""
-      }
+      "target": "http://127.0.0.1:5001",
+      "secure": false
     }
   }

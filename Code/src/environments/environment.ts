@@ -5,7 +5,8 @@
 
 export const environment = {
   production: false,
-   
+  // Keep this key same as CITY_DETAIL_KEY in functions/api.js and in environment.prod.ts
+  cityDetailKey: "0tTqYza77NOGnZagfYQCer+5UAP8IumzAX5efw6jw+g="
 
 };
 

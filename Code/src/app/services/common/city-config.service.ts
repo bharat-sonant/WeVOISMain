@@ -1,6 +1,7 @@
 import { Injectable } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { timeout } from "rxjs/operators";
+import { environment } from "../../../environments/environment";
 
 /*
   Holds the details of all cities (database url, api key, storage path etc.) in memory only.
@@ -12,7 +13,10 @@ import { timeout } from "rxjs/operators";
 })
 export class CityConfigService {
   private cityDetailList: any[] = [];
-  private cityDetailPath = "https://firebasestorage.googleapis.com/v0/b/dtdnavigator.appspot.com/o/Common%2FCityDetails.json?alt=media";
+  // Api returns the details encrypted (see functions/api.js)
+  private cityDetailPath = "/api/city-details";
+  // Same key as CITY_DETAIL_KEY in functions/api.js. Do not use it for anything else.
+  private cityDetailKey = environment.cityDetailKey;
   private maxAttempts = 3;
   private retryDelay = 1500;
   private requestTimeout = 30000;
@@ -64,14 +68,15 @@ export class CityConfigService {
   }
 
   private download(attempt: number): Promise<any> {
-    // Login page always downloads a fresh file (and updates the copy in browser cache), other pages use the cached copy
-    let cache: RequestCache = /\/login$/.test(window.location.pathname) ? "reload" : "default";
+    // Login page always downloads fresh details (and updates the copy in browser cache), other pages use the cached copy.
+    // Next attempts also skip the cached copy, as it may be the reason of failure.
+    let cache: RequestCache = attempt > 1 || /\/login$/.test(window.location.pathname) ? "reload" : "default";
     let request = fetch(this.cityDetailPath, { cache: cache }).then(response => {
       if (!response.ok) {
         throw new Error("City details not found");
       }
       return response.json();
-    });
+    }).then((result: any) => this.decrypt(result.data));
     let timer = new Promise((resolve, reject) => setTimeout(() => reject(new Error("Timeout")), this.requestTimeout));
     return Promise.race([request, timer]).then((data: any) => {
       if (!Array.isArray(data) || data.length == 0) {
@@ -84,6 +89,23 @@ export class CityConfigService {
       }
       return new Promise((resolve) => setTimeout(resolve, this.retryDelay)).then(() => this.download(attempt + 1));
     });
+  }
+
+  /* Data is base64 of iv (12 bytes) + encrypted text. Works only on https and localhost. */
+  private decrypt(data: string): Promise<any> {
+    let bytes = this.toBytes(data);
+    return Promise.resolve(crypto.subtle.importKey("raw", this.toBytes(this.cityDetailKey), "AES-GCM", false, ["decrypt"]))
+      .then((key: any) => crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, key, bytes.slice(12)))
+      .then((text: any) => JSON.parse(new TextDecoder().decode(text)));
+  }
+
+  private toBytes(base64: string) {
+    let text = atob(base64);
+    let bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) {
+      bytes[i] = text.charCodeAt(i);
+    }
+    return bytes;
   }
 
   /* Removes the full details saved by older builds and keeps only the non sensitive fields in "cityList" */

@@ -1,5 +1,7 @@
 export const environment = {
   production: true,
+  // Keep this key same as CITY_DETAIL_KEY in functions/api.js and in environment.ts
+  cityDetailKey: "0tTqYza77NOGnZagfYQCer+5UAP8IumzAX5efw6jw+g=",
   firebase: {
     apiKey: "AIzaSyA1ZU5hI7Fho0B4ZJO2w8-fsCKMbq95m4c",
     authDomain: "dtdnavigator.firebaseapp.com",
