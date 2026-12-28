@@ -1,17 +1,18 @@
-import { Component, OnInit } from "@angular/core";
+import { Component, OnDestroy, OnInit } from "@angular/core";
 import { CommonService } from "../../services/common/common.service";
 import { FirebaseService } from "../../firebase.service";
 import { NgbModal } from "@ng-bootstrap/ng-bootstrap";
 import { HttpClient } from "@angular/common/http";
 import { BackEndServiceUsesHistoryService } from '../../services/common/back-end-service-uses-history.service';
+import { ApprovedMarkerCountService } from '../../services/marker/approved-marker-count.service';
 
 @Component({
   selector: "app-ward-marking-summary",
   templateUrl: "./ward-marking-summary.component.html",
   styleUrls: ["./ward-marking-summary.component.scss"],
 })
-export class WardMarkingSummaryComponent implements OnInit {
-  constructor(public fs: FirebaseService, private besuh: BackEndServiceUsesHistoryService, private commonService: CommonService, public httpService: HttpClient, private modalService: NgbModal) { }
+export class WardMarkingSummaryComponent implements OnInit, OnDestroy {
+  constructor(public fs: FirebaseService, private besuh: BackEndServiceUsesHistoryService, private commonService: CommonService, public httpService: HttpClient, private modalService: NgbModal, private approvedMarkerCount: ApprovedMarkerCountService) { }
   selectedCircle: any;
   selectedZone: any;
   wardList: any[] = [];
@@ -76,6 +77,9 @@ export class WardMarkingSummaryComponent implements OnInit {
   isShowEntityTypes = true;
   pendingGeoRequestsForExport = 0;
   public hideComplex: any;
+  public isShowApprovedMarkers = true;
+  approvedCountQueue: any[] = [];
+  isApprovedCountRunning = false;
 
   ngOnInit() {
     this.cityName = localStorage.getItem("cityName");
@@ -84,6 +88,8 @@ export class WardMarkingSummaryComponent implements OnInit {
     this.isActionShow = true;
     this.isShowEntityExport = true;
     this.userIsExternal = localStorage.getItem("userType") == "External User" ? true : false;
+    // Ajmer external users see tempMarkers / tempHouses, never the real counts
+    this.isShowApprovedMarkers = !(this.userIsExternal == true && this.cityName == "ajmer");
     if (localStorage.getItem("userType") == "External User" && this.cityName == "jodhpur") {
       this.isShowEntityExport = false;
     }
@@ -180,6 +186,7 @@ export class WardMarkingSummaryComponent implements OnInit {
 
   buildWardProgress() {
     this.wardProgressList = [];
+    this.approvedCountQueue = [];
     if (this.wardList.length > 0) {
       for (let i = 0; i < this.wardList.length; i++) {
         let wardNo = this.wardList[i]["zoneNo"];
@@ -189,7 +196,7 @@ export class WardMarkingSummaryComponent implements OnInit {
         if (newDetail != undefined) {
           preCssClass = "inProgress";
         }
-        this.wardProgressList.push({ wardNo: wardNo, diff: 0, markers: 0, url: url, alreadyInstalled: 0, wardLines: 0, approvedLines: 0, houses: 0, complex: 0, houseInComplex: 0, status: "", cssClass: "not-start", preCssClass: preCssClass });
+        this.wardProgressList.push({ wardNo: wardNo, diff: 0, markers: 0, url: url, alreadyInstalled: 0, wardLines: 0, approvedLines: 0, approvedMarkers: null, houses: 0, complex: 0, houseInComplex: 0, status: "", cssClass: "not-start", preCssClass: preCssClass });
 
         if (i == 1) {
           setTimeout(() => {
@@ -714,6 +721,74 @@ export class WardMarkingSummaryComponent implements OnInit {
       }, 150);
     }
   }
+  ngOnDestroy() {
+    this.approvedCountQueue = [];
+  }
+
+  //#region approved markers
+
+  getWardMarkers(wardNo: any): Promise<any> {
+    return new Promise((resolve) => {
+      let wardInstance = this.db.object("EntityMarkingData/MarkedHouses/" + wardNo).valueChanges().subscribe((data: any) => {
+        wardInstance.unsubscribe();
+        resolve(data);
+      });
+    });
+  }
+
+  setWardApprovedMarkers(wardDetail: any, summary: any) {
+    if (!this.isShowApprovedMarkers) {
+      return;
+    }
+    let count = summary != null ? summary[this.userIsExternal ? "actualApprovedMarkers" : "approvedMarkers"] : 0;
+    if (count != null) {
+      wardDetail["approvedMarkers"] = Number(count);
+      return;
+    }
+    // Not saved for this ward yet: counted once from its markers
+    this.approvedCountQueue.push(wardDetail);
+    this.countNextWardApprovedMarkers();
+  }
+
+  /* One ward at a time, as all markers of the ward are read */
+  countNextWardApprovedMarkers() {
+    if (this.isApprovedCountRunning || this.approvedCountQueue.length == 0) {
+      return;
+    }
+    this.isApprovedCountRunning = true;
+    let wardDetail = this.approvedCountQueue.shift();
+    this.getWardMarkers(wardDetail.wardNo).then((wardData: any) => {
+      if (wardData != null) {
+        this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "countNextWardApprovedMarkers", wardData);
+      }
+      let count = this.approvedMarkerCount.countWard(wardData);
+      wardDetail["approvedMarkers"] = this.userIsExternal ? count.actualApproved : count.approved;
+      return this.approvedMarkerCount.saveWardCount(this.db, wardDetail.wardNo, count);
+    }).catch(() => { }).then(() => {
+      this.isApprovedCountRunning = false;
+      this.countNextWardApprovedMarkers();
+    });
+  }
+
+  getLineApprovedMarkers(wardNo: any) {
+    if (!this.isShowApprovedMarkers) {
+      return;
+    }
+    let lineList = this.lineMarkerList;
+    this.getWardMarkers(wardNo).then((wardData: any) => {
+      if (wardData != null) {
+        this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getLineApprovedMarkers", wardData);
+      }
+      let lines = this.approvedMarkerCount.countWard(wardData).lines;
+      lineList.forEach(item => {
+        let line = lines[item.lineNo];
+        item.approvedMarkers = line == null ? 0 : this.userIsExternal ? line.actualApproved : line.approved;
+      });
+    }).catch(() => { });
+  }
+
+  //#endregion
+
   getWardSummary(index: any, wardNo: any) {
     this.besuh.saveBackEndFunctionCallingHistory(this.serviceName, "getWardSummary");
     this.commonService.getWardLine(wardNo, this.commonService.setTodayDate()).then((data: any) => {
@@ -723,6 +798,7 @@ export class WardMarkingSummaryComponent implements OnInit {
       let dbPath = "EntityMarkingData/MarkingSurveyData/WardSurveyData/WardWise/" + wardNo;
       let markerInstance = this.db.object(dbPath).valueChanges().subscribe((data) => {
         markerInstance.unsubscribe();
+        this.setWardApprovedMarkers(this.wardProgressList[index], data);
         if (data != null) {
           this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "getWardSummary", data);
           const { marked = 0, actualMarked = 0, houseCount = 0, actualHouseCount = 0, complexCount = 0, actualComplexCount = 0, housesInComplex = 0, actualHousesInComplex = 0, alreadyInstalled = 0, approved = 0 } = data || {};
@@ -882,7 +958,7 @@ export class WardMarkingSummaryComponent implements OnInit {
       this.markerData.wardNo = wardDetail.wardNo;
 
       for (let i = 1; i <= wardDetail.wardLines; i++) {
-        this.lineMarkerList.push({ wardNo: wardNo, lineNo: i, diff: 0, actualMarker: 0, markers: 0, houses: 0, complex: 0, houseInComplex: 0, isApproved: false, alreadyCard: 0 });
+        this.lineMarkerList.push({ wardNo: wardNo, lineNo: i, diff: 0, actualMarker: 0, markers: 0, houses: 0, complex: 0, houseInComplex: 0, approvedMarkers: null, isApproved: false, alreadyCard: 0 });
         this.getLineStatus(wardNo, i);
         this.getLineMarkers(wardNo, i);
         //this.getLineHouses(wardNo, i);
@@ -890,6 +966,7 @@ export class WardMarkingSummaryComponent implements OnInit {
         this.getLineHousesInComplex(wardNo, i);
         this.getLineAlreadyCard(wardNo, i);
       }
+      this.getLineApprovedMarkers(wardNo);
 
     }
   }
@@ -1729,6 +1806,7 @@ export class WardMarkingSummaryComponent implements OnInit {
                 actualTotalHouseTypeModifiedCount: actualTotalModifiedHouseTypeCount
 
               });
+              this.approvedMarkerCount.saveWardCount(this.db, zoneNo, this.approvedMarkerCount.countWard(markerData));
               this.updateDeleteCounts(zoneNo);
               index++;
               this.updateCounts(index);

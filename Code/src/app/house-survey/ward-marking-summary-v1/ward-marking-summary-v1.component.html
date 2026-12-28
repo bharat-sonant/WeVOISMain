@@ -105,6 +105,7 @@
               Already Installed
             </th>
             <th class="text-right" [hidden]="hideComplex==1">Complex(s)</th>
+            <th class="text-right" [hidden]="isShowApprovedMarkers == false">Approved Markers</th>
             <th class="text-right">Approved Lines</th>
             <th>Status</th>
           </thead>
@@ -133,6 +134,9 @@
                 <span [hidden]="data.complex == '0'"
                   >{{ data.complex }} ({{ data.houseInComplex }})</span
                 >
+              </td>
+              <td class="text-right" [hidden]="isShowApprovedMarkers == false">
+                {{ data.approvedMarkers == null ? "..." : data.approvedMarkers }} / {{ data.markers }}
               </td>
               <td class="text-right">
                 {{ data.approvedLines }} / {{ data.wardLines }}
@@ -220,6 +224,7 @@
               <th class="text-right" [hidden]="isAlreadyShow == false">
                 Already Installed
               </th>
+              <th class="text-right" [hidden]="isShowApprovedMarkers == false">Approved Markers</th>
               <th class="text-center">Approved</th>
 
               <th class="text-center">#</th>
@@ -242,6 +247,9 @@
                 </td>
                 <td class="text-right" [hidden]="isAlreadyShow == false">
                   {{ data.alreadyCard }}
+                </td>
+                <td class="text-right" [hidden]="isShowApprovedMarkers == false">
+                  {{ data.approvedMarkers == null ? "..." : data.approvedMarkers }} / {{ data.markers }}
                 </td>
                 <td class="text-center">
                   <span [hidden]="data.markers == 0">

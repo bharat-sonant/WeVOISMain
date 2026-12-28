@@ -927,6 +927,7 @@
     <div id="divStatus" class="survey-scroll" [hidden]="markerListIncluded.length > 0">
       <div class="survey-row">
         <div class="survey-box" *ngFor="let dt of markerList">
+          <span class="entity-category-badge" *ngIf="dt.entityType" [ngClass]="dt.entityType == 'commercial' ? 'badge-commercial' : 'badge-residential'">{{ dt.entityType == 'commercial' ? 'Commercial' : 'Residential' }}</span>
           <a class="survey-img-box" href="{{ dt.imageUrl }}" target="_blank">
             <img class="markerList-img" [src]="dt.imageUrl" (error)="setDefaultImage($event)" />
           </a>
@@ -935,7 +936,7 @@
             <div class="survey-info-row">
               <div class="survey-info-left">Entity type</div>
               <div class="survey-info-right">
-                <div class="data-left">
+                <div class="data-left entity-type-name">
                   {{ dt.type }}
                   <span [hidden]="dt.servingCount == 0">
                     ({{ dt.servingCount }})</span>
@@ -1182,6 +1183,7 @@
       <div id="divStatus1" class="survey-scroll include-col" style="display: inline-block">
         <div class="include-container">
           <div class="include-card" *ngFor="let dt of markerList">
+            <span class="entity-category-badge" *ngIf="dt.entityType" [ngClass]="dt.entityType == 'commercial' ? 'badge-commercial' : 'badge-residential'">{{ dt.entityType == 'commercial' ? 'Commercial' : 'Residential' }}</span>
             <div class="include-header">
               <a class="include-img-box" href="{{ dt.imageUrl }}" target="_blank">
                 <img class="include-iner-img" [src]="dt.imageUrl" (error)="setDefaultImage($event)" />
@@ -1191,7 +1193,7 @@
               <div class="include-info-row">
                 <div class="include-info-left">Entity type</div>
                 <div class="include-info-right">
-                  <div class="data-left">
+                  <div class="data-left entity-type-name">
                     {{ dt.type }}
                     <span [hidden]="dt.servingCount == 0">
                       ({{ dt.servingCount }})</span>
@@ -1447,6 +1449,7 @@
       <div id="divStatus2" class="survey-scroll include-col" style="display: inline-block">
         <div class="include-container">
           <div class="include-card" *ngFor="let dt of markerListIncluded">
+            <span class="entity-category-badge" *ngIf="dt.entityType" [ngClass]="dt.entityType == 'commercial' ? 'badge-commercial' : 'badge-residential'">{{ dt.entityType == 'commercial' ? 'Commercial' : 'Residential' }}</span>
             <div class="include-header">
               <a class="include-img-box" href="{{ dt.imageUrl }}" target="_blank">
                 <img class="include-iner-img" [src]="dt.imageUrl" (error)="setDefaultImage($event)" />
@@ -1456,7 +1459,7 @@
               <div class="include-info-row">
                 <div class="include-info-left">Entity type</div>
                 <div class="include-info-right">
-                  <div class="data-left">
+                  <div class="data-left entity-type-name">
                     {{ dt.type }}
                     <span [hidden]="dt.servingCount == 0">
                       ({{ dt.servingCount }})</span>
