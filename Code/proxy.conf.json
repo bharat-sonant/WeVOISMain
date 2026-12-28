@@ -1,6 +1,7 @@
 {
     "/api": {
-      "target": "http://127.0.0.1:5001",
-      "secure": false
+      "target": "https://wevois-portal-api-799504409644.asia-south1.run.app",
+      "secure": true,
+      "changeOrigin": true
     }
   }
