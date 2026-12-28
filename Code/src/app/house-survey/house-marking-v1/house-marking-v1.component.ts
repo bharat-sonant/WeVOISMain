@@ -10,6 +10,7 @@ import { NgbModal } from "@ng-bootstrap/ng-bootstrap";
 import { AngularFireStorage } from "angularfire2/storage";
 import { NgZone } from '@angular/core';
 import { BackEndServiceUsesHistoryService } from '../../services/common/back-end-service-uses-history.service';
+import { ApprovedMarkerCountService } from '../../services/marker/approved-marker-count.service';
 import { MarkerMappingService } from '../../services/marker/marker-mapping.service';
 
 @Component({
@@ -20,7 +21,7 @@ import { MarkerMappingService } from '../../services/marker/marker-mapping.servi
 export class HouseMarkingV1Component {
   @ViewChild("gmap", null) gmap: any;
   public map: google.maps.Map;
-  constructor(public fs: FirebaseService, private ngzone: NgZone, private besuh: BackEndServiceUsesHistoryService, private storage: AngularFireStorage, public af: AngularFireModule, public httpService: HttpClient, private router: Router, private commonService: CommonService, private modalService: NgbModal, private markerMapping: MarkerMappingService) { }
+  constructor(public fs: FirebaseService, private ngzone: NgZone, private besuh: BackEndServiceUsesHistoryService, private storage: AngularFireStorage, public af: AngularFireModule, public httpService: HttpClient, private router: Router, private commonService: CommonService, private modalService: NgbModal, private markerMapping: MarkerMappingService, private approvedMarkerCount: ApprovedMarkerCountService) { }
   db: any;
   public selectedZone: any;
   zoneList: any[];
@@ -1043,10 +1044,12 @@ export class HouseMarkingV1Component {
               }
               let houseType = "";
               let iconImage = "";
+              let entityCategory = "";
               let houseTypeDetail = this.houseTypeList.find(item => item.id == type);
               if (houseTypeDetail != undefined) {
                 houseType = houseTypeDetail.houseType;
                 iconImage = houseTypeDetail.icon;
+                entityCategory = houseTypeDetail.entityType;
               }
               const mobileNo = data[index]['mobileNumber'] || '';
               const houseNo = data[index]['houseNumber'] || '';
@@ -1056,7 +1059,7 @@ export class HouseMarkingV1Component {
               const totalHouses = data[index]['totalHouses'] || '';
               const totalPerson = data[index]['totalPerson'] || '';
               const wardNumber = data[index]['wardNumber'] || '';
-              this.markerList.push({ zoneNo: this.selectedZone, markerUID, lineNo: lineNo, index: index, lat: lat, lng: lng, alreadyInstalled: alreadyInstalled, imageName: imageName, iconImage: iconImage, type: houseType, imageUrl: imageUrl, status: status, markerId: markerId, userId: userId, date: date, statusClass: statusClass, isRevisit: isRevisit, cardNumber: cardNumber, houseTypeId: type, isApprove: isApprove, servingCount: servingCount, approveDate: approveDate, markingBy: markingBy, ApproveId: ApproveId, approveName: approveName, modifiedHouseTypeHistoryId: modifiedHouseTypeHistoryId, ownerName: ownerName, persons: persons, totalEntity: totalEntity, markerRemark, mobileNo, houseNo, address, streetColony, buildingName, totalHouses, totalPerson, wardNumber, markerUpdateId: data[index]['markerUpdateId'] || '', plotBreadth: plotBreadth, plotLength: plotLength, groundFloorArea: groundFloorArea, underGroundArea: underGroundArea, landType: landType, noOfFloors: noOfFloors, markerBuildingUpdateId: data[index]["markerBuildingUpdateId"] || '', showMarkingDate: showMarkingDate, showApproveDate: showApproveDate, propId: propId });
+              this.markerList.push({ zoneNo: this.selectedZone, markerUID, lineNo: lineNo, index: index, lat: lat, lng: lng, alreadyInstalled: alreadyInstalled, imageName: imageName, iconImage: iconImage, type: houseType, entityType: entityCategory, imageUrl: imageUrl, status: status, markerId: markerId, userId: userId, date: date, statusClass: statusClass, isRevisit: isRevisit, cardNumber: cardNumber, houseTypeId: type, isApprove: isApprove, servingCount: servingCount, approveDate: approveDate, markingBy: markingBy, ApproveId: ApproveId, approveName: approveName, modifiedHouseTypeHistoryId: modifiedHouseTypeHistoryId, ownerName: ownerName, persons: persons, totalEntity: totalEntity, markerRemark, mobileNo, houseNo, address, streetColony, buildingName, totalHouses, totalPerson, wardNumber, markerUpdateId: data[index]['markerUpdateId'] || '', plotBreadth: plotBreadth, plotLength: plotLength, groundFloorArea: groundFloorArea, underGroundArea: underGroundArea, landType: landType, noOfFloors: noOfFloors, markerBuildingUpdateId: data[index]["markerBuildingUpdateId"] || '', showMarkingDate: showMarkingDate, showApproveDate: showApproveDate, propId: propId });
               if (this.cityName == "sikar") {
                 if (cardNumber == "") {
                   let detail = this.markerList.find(item => item.index == index);
@@ -1376,9 +1379,11 @@ export class HouseMarkingV1Component {
                 alreadyCard = "(कार्ड पहले से लगा हुआ है) ";
               }
               let houseType = "";
+              let entityCategory = "";
               let houseTypeDetail = this.houseTypeList.find(item => item.id == type);
               if (houseTypeDetail != undefined) {
                 houseType = houseTypeDetail.houseType;
+                entityCategory = houseTypeDetail.entityType;
               }
 
               const mobileNo = data[index]['mobileNumber'] || '';
@@ -1390,7 +1395,7 @@ export class HouseMarkingV1Component {
               const totalPerson = data[index]['totalPerson'] || '';
               const wardNumber = data[index]['wardNumber'] || '';
 
-              this.markerListIncluded.push({ zoneNo: zoneNo, lineNo: lineNo, index: index, lat: lat, lng: lng, alreadyInstalled: alreadyInstalled, imageName: imageName, type: houseType, imageUrl: imageUrl, status: status, markerId: markerId, userId: userId, date: date, statusClass: statusClass, isRevisit: isRevisit, cardNumber: cardNumber, houseTypeId: type, isApprove: isApprove, servingCount: servingCount, approveDate: approveDate, markingBy: markingBy, ApproveId: ApproveId, approveName: approveName, modifiedHouseTypeHistoryId: modifiedHouseTypeHistoryId, ownerName: ownerName, persons: persons, totalEntity: totalEntity, markerRemark, mobileNo, houseNo, address, streetColony, buildingName, totalHouses, totalPerson, wardNumber, markerUpdateId: data[index]['markerUpdateId'] || '', plotBreadth: plotBreadth, plotLength: plotLength, groundFloorArea: groundFloorArea, underGroundArea: underGroundArea, landType: landType, noOfFloors: noOfFloors, markerBuildingUpdateId: data[index]["markerBuildingUpdateId"] || '', showMarkingDate: showMarkingDate, showApproveDate: showApproveDate, propId: propId });
+              this.markerListIncluded.push({ zoneNo: zoneNo, lineNo: lineNo, index: index, lat: lat, lng: lng, alreadyInstalled: alreadyInstalled, imageName: imageName, type: houseType, entityType: entityCategory, imageUrl: imageUrl, status: status, markerId: markerId, userId: userId, date: date, statusClass: statusClass, isRevisit: isRevisit, cardNumber: cardNumber, houseTypeId: type, isApprove: isApprove, servingCount: servingCount, approveDate: approveDate, markingBy: markingBy, ApproveId: ApproveId, approveName: approveName, modifiedHouseTypeHistoryId: modifiedHouseTypeHistoryId, ownerName: ownerName, persons: persons, totalEntity: totalEntity, markerRemark, mobileNo, houseNo, address, streetColony, buildingName, totalHouses, totalPerson, wardNumber, markerUpdateId: data[index]['markerUpdateId'] || '', plotBreadth: plotBreadth, plotLength: plotLength, groundFloorArea: groundFloorArea, underGroundArea: underGroundArea, landType: landType, noOfFloors: noOfFloors, markerBuildingUpdateId: data[index]["markerBuildingUpdateId"] || '', showMarkingDate: showMarkingDate, showApproveDate: showApproveDate, propId: propId });
               if (this.cityName == "sikar") {
                 if (cardNumber == "") {
                   let detail = this.markerListIncluded.find(item => item.index == index);
@@ -2295,6 +2300,9 @@ export class HouseMarkingV1Component {
         markerInstance.unsubscribe();
         if (data != null) {
           this.besuh.saveBackEndFunctionDataUsesHistory(this.serviceName, "removeMarker", data);
+          if (data["isApprove"] == "1") {
+            this.approvedMarkerCount.changeWardCount(this.db, zoneNo, userId, -1);
+          }
           data["removeDate"] = this.commonService.getTodayDateTime();
           data["removeBy"] = localStorage.getItem("userID");
           data["reason"] = reason;
@@ -2621,9 +2629,13 @@ export class HouseMarkingV1Component {
       // OLD PATH write (comment kiya — ab new path MarkersData par):
       // let dbPath = "EntityMarkingData/MarkedHouses/" + zoneNo + "/" + lineNo + "/" + markerNo;
       // this.db.object(dbPath).update({ status: "Reject", isApprove: "0" });
+      let wasApproved = markerDatails.isApprove == "1";
       markerDatails.isApprove = "0";
       this.getMarkerNewPath(zoneNo, lineNo, markerNo).then((newPath: any) => {
         if (newPath != null) {
+          if (wasApproved) {
+            this.approvedMarkerCount.changeWardCount(this.db, zoneNo, userId, -1);
+          }
           this.updateMarkerData(newPath, { status: "Reject", isApprove: "0" });
         }
       });
@@ -2661,6 +2673,7 @@ export class HouseMarkingV1Component {
       // read ke baad hoti hai - dobara call karte to minute badalne par screen
       // aur DB par alag time pad sakta tha.
       let approvedOn = this.commonService.getTodayDateTime();
+      let wasApproved = markerDatails.isApprove == "1";
       markerDatails.isApprove = "1";
       markerDatails.approveDate = approvedOn;
       if (this.markerData.wardno == zoneNo && this.markerData.lineno == lineNo) {
@@ -2677,6 +2690,9 @@ export class HouseMarkingV1Component {
         // console.log("[APPROVE] path =", newPath);
         if (newPath != null) {
           this.updateMarkerData(newPath, { isApprove: "1", approveById: localStorage.getItem("userID"), approveDate: approvedOn });
+          if (!wasApproved) {
+            this.approvedMarkerCount.changeWardCount(this.db, zoneNo, markerDatails.userId, 1);
+          }
           // TEMP DEBUG - ab band hai:
           //   .then(() => console.log("%c[APPROVE] DB me LIKH DIYA -> " + newPath, "color:#0a0;font-weight:bold"))
           //   .catch((e: any) => console.log("%c[APPROVE] DB WRITE FAIL: " + (e && e.message ? e.message : e), "color:#c00;font-weight:bold"));
