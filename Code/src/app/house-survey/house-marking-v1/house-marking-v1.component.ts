@@ -3164,6 +3164,10 @@ export class HouseMarkingV1Component {
   }
 
   clearLineData() {
+    // Line badalne par (next/previous ya line no. + Enter) DB se taaza data
+    // aaye, jaise old path par hota tha. Bina iske cache se purani line dikhti
+    // thi aur field me abhi add hue marker sirf ward badalne par aate the.
+    this.markerMapping.clearLinkCache();
     this.markerData.alreadyCard = "";
     this.markerData.alreadyCardLineCount = 0;
     this.markerData.houseType = "";
