@@ -247,6 +247,11 @@ export class UserAddComponent implements OnInit {
           (<HTMLInputElement>(document.getElementById("canReimburseFuel"))).checked = true;
         }
       }
+      if (data["canEditOldFuelEntry"] != undefined) {
+        if (data["canEditOldFuelEntry"] == 1) {
+          (<HTMLInputElement>(document.getElementById("canEditOldFuelEntry"))).checked = true;
+        }
+      }
       if (data["canCloseComplaint"] != undefined) {
         if (data["canCloseComplaint"] == 1) {
           (<HTMLInputElement>(document.getElementById("canCloseComplaint"))).checked = true;
@@ -399,6 +404,7 @@ export class UserAddComponent implements OnInit {
     let canAccessBIDashboard: any = 0;
     let canAddWardDutyOn: any = 0;
     let canReimburseFuel: any = 0;
+    let canEditOldFuelEntry: any = 0;
     let canCloseComplaint: any = 0;
     let canUploadDailySalary: any = 0;
     let canApproveDailyWork: any = 0;
@@ -488,6 +494,8 @@ export class UserAddComponent implements OnInit {
     if (element.checked == true) canAddWardDutyOn = 1;
     element = <HTMLInputElement>document.getElementById("canReimburseFuel");
     if (element.checked == true) canReimburseFuel = 1;
+    element = <HTMLInputElement>document.getElementById("canEditOldFuelEntry");
+    if (element.checked == true) canEditOldFuelEntry = 1;
     element = <HTMLInputElement>document.getElementById("canCloseComplaint");
     if (element.checked == true) canCloseComplaint = 1;
     element = <HTMLInputElement>document.getElementById("canUploadDailySalary");
@@ -547,6 +555,7 @@ export class UserAddComponent implements OnInit {
       canAccessBIDashboard: canAccessBIDashboard,
       canAddWardDutyOn: canAddWardDutyOn,
       canReimburseFuel: canReimburseFuel,
+      canEditOldFuelEntry: canEditOldFuelEntry,
       canCloseComplaint: canCloseComplaint,
       canUploadDailySalary: canUploadDailySalary,
       canApproveDailyWork: canApproveDailyWork,
