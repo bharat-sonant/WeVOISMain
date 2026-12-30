@@ -19,10 +19,20 @@ export class RolePageAccessComponent implements OnInit {
   accessList: any;
   roleAccessPages: any[] = [];
   divLoader = "#divLoader";
-  // Employees Detail page: "Can verify employee documents" for all active users of this role
-  verifyDocumentsPageId = "16F";
-  canVerifyEmployeeDocuments = false;
-  savedCanVerifyEmployeeDocuments = false;
+  // Permissions shown under a page row, set for all active users of this role on save:
+  // Employees Detail -> Can verify employee documents; BackOffice User -> Can edit old fuel entries (BackOffice App)
+  rolePermissions: any[] = [
+    {
+      pageId: "16F", key: "canVerifyEmployeeDocuments", label: "Can verify employee documents",
+      tip: "All active users of this role get Can verify employee documents (Employee Detail page) when you save. Unchecking removes it from them.",
+      checked: false, saved: false
+    },
+    {
+      pageId: "16C", key: "canEditOldFuelEntry", label: "Can edit old fuel entries (BackOffice App)",
+      tip: "All active users of this role can add and edit fuel entries older than 2 days in the BackOffice app when you save. Unchecking removes it from them.",
+      checked: false, saved: false
+    }
+  ];
 
   ngOnInit() {
     this.setDefaults();
@@ -48,17 +58,23 @@ export class RolePageAccessComponent implements OnInit {
           }
         }
         this.getPortalPages();
-        this.getRoleVerifyDocuments();
+        this.getRolePermissions();
       }
     });
   }
 
-  // Checked when every active user of this role can verify employee documents
-  getRoleVerifyDocuments() {
+  permissionsForPage(pageId: any) {
+    return this.rolePermissions.filter((perm) => perm.pageId == pageId);
+  }
+
+  // A permission is checked when every active user of this role has it
+  getRolePermissions() {
     this.userService.getPortalUsers().then((data: any) => {
       let roleUsers = this.getActiveRoleUserKeys(data);
-      this.canVerifyEmployeeDocuments = roleUsers.length > 0 && roleUsers.every((key) => Number(data[key]["canVerifyEmployeeDocuments"]) === 1);
-      this.savedCanVerifyEmployeeDocuments = this.canVerifyEmployeeDocuments;
+      this.rolePermissions.forEach((perm) => {
+        perm.checked = roleUsers.length > 0 && roleUsers.every((key) => Number(data[key][perm.key]) === 1);
+        perm.saved = perm.checked;
+      });
     });
   }
 
@@ -68,19 +84,25 @@ export class RolePageAccessComponent implements OnInit {
       && Number(data[key]["roleId"]) === Number(this.roleId) && Number(data[key]["isDelete"]) !== 1);
   }
 
-  // Sets "Can verify employee documents" for all active users of this role, only when it was changed
-  saveRoleVerifyDocuments() {
+  // Sets the changed permissions for all active users of this role, in one save of the portal users
+  saveRolePermissions() {
     return new Promise((resolve) => {
-      let element = <HTMLInputElement>document.getElementById("chkCanVerifyEmployeeDocuments");
-      let isChecked = element != null && element.checked == true;
-      if (isChecked === this.savedCanVerifyEmployeeDocuments) {
+      let changed = this.rolePermissions
+        .map((perm) => {
+          let element = <HTMLInputElement>document.getElementById("chk" + perm.key);
+          return { key: perm.key, isChecked: element != null && element.checked == true, saved: perm.saved };
+        })
+        .filter((perm) => perm.isChecked !== perm.saved);
+      if (changed.length === 0) {
         resolve(null);
         return;
       }
       this.userService.getPortalUsers().then((data: any) => {
         let roleUsers = this.getActiveRoleUserKeys(data);
         if (roleUsers.length > 0) {
-          roleUsers.forEach((key) => { data[key]["canVerifyEmployeeDocuments"] = isChecked ? 1 : 0; });
+          roleUsers.forEach((key) => {
+            changed.forEach((perm) => { data[key][perm.key] = perm.isChecked ? 1 : 0; });
+          });
           this.userService.savePortalUsers(data);
           this.userService.setWebPortalUsers();
         }
@@ -196,7 +218,7 @@ export class RolePageAccessComponent implements OnInit {
     }
     this.userService.saveRoles(this.roleJSONData);
     $(this.divLoader).show();
-    this.saveRoleVerifyDocuments().then(() => {
+    this.saveRolePermissions().then(() => {
       $(this.divLoader).hide();
       this.commonService.setAlertMessage("success", "Portal access updated successfully");
       this.router.navigate(['/' + this.cityName + '/18A/roles']);
